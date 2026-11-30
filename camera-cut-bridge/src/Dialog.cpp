@@ -27,6 +27,11 @@ INT_PTR CALLBACK CameraCutDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPa
         SetMainDlg(hDlg);
         SetWindowTextW(hDlg, CAMERACUT_TITLE);
         SetStatus(hDlg, L"Ready");
+        SetTimer(hDlg, 1, 250, NULL);
+        return TRUE;
+    case WM_TIMER:
+        if (wParam == 1 && GetCfg() && GetCfg()->useVendorCore)
+            CoreMaintainRouting();
         return TRUE;
     case WM_COMMAND:
         if (LOWORD(wParam) == IDC_ACTION)
@@ -40,6 +45,7 @@ INT_PTR CALLBACK CameraCutDlgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPa
         DestroyWindow(hDlg);
         return TRUE;
     case WM_DESTROY:
+        KillTimer(hDlg, 1);
         SetMainDlg(NULL);
         PostQuitMessage(0);
         return TRUE;

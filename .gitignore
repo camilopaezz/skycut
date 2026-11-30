@@ -31,3 +31,11 @@ install.log
 
 # Scratch / reverse-engineering dumps
 **/_*.txt
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Local investigation captures and deployment backups
+/analysis/
+/deployment-backups/

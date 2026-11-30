@@ -83,6 +83,7 @@ bool MchEnsureRunning(void);
 bool CoreIsRunning(void);
 bool CoreEnsureRunning(void);
 HWND CoreFindWindow(void);
+void CoreMaintainRouting(void);
 LRESULT CoreForward(UINT msg, WPARAM wParam, LPARAM lParam);
 
 HWND GetMainDlg(void);

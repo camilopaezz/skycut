@@ -90,24 +90,45 @@ bool CorelConvertGuides(const std::string &input, std::string &output)
         border=i;left=l;bottom=b;right=r;top=t;
     }
     if(border==paths.size()) return false;
+    // Use the manual geometry and LT/SP8 corner objects. The engine reserves
+    // SP3 and excludes that pen when CutOutline is enabled, so the direction
+    // mark also uses SP8 to survive processing. Mch must retain guide motion.
+    size_t selection=input.rfind("SP1;",paths[border].start);
+    if(selection==std::string::npos ||
+       Trim(input.substr(selection,paths[border].start-selection))!="SP1;") return false;
     const char *nl=input.find("\r\n")!=std::string::npos?"\r\n":"\n";
     std::ostringstream marks;
+    marks<<"SP8;"<<nl;
     const auto emit=[&](const char *op,int x,int y) {marks<<op<<x<<' '<<y<<';'<<nl;};
+    // Provenance marker: eight pen-up-only origin tokens, never cutting.
+    // The scoped Mch receiver removes them before normalization and keeps
+    // its decision on this job's stack frame, not in persistent state.
+    for(int i=0;i<8;++i) emit("PU",left,top);
     // Same 400-unit L marks and 120-unit direction mark as the client's
-    // final guias PLT. Retain source coordinates and pen for the vendor engine.
+    // final guias PLT. Retain source coordinates for the vendor engine.
     // The fixture's long axis is X; use the equivalent rotated layout for Y.
     const auto point=[&](const char *op,int across,int along) {
         if(right-left>=top-bottom) emit(op,left+along,top-across);
         else emit(op,left+across,bottom+along);
     };
     int w=std::min(right-left,top-bottom), h=std::max(right-left,top-bottom);
+    const auto corner=[&]() {marks<<"LT;"<<nl<<"SP8;"<<nl;};
     point("PU",0,640);point("PD",0,520);
+    corner();
     point("PU",w,h-400);point("PD",w,h);point("PD",w-400,h);
+    corner();
     point("PU",0,h-400);point("PD",0,h);point("PD",400,h);
+    corner();
     point("PU",0,400);point("PD",0,0);point("PD",400,0);
+    corner();
     point("PU",w,400);point("PD",w,0);point("PD",w-400,0);
+    // Preserve inherited pen state when subsequent content does not select
+    // its own pen. Ordinary Corel objects already begin with LT; SPn;.
+    static const std::regex nextPen("^\\s*(LT;\\s*)?SP[0-9]+;");
+    if(!std::regex_search(input.substr(paths[border].end),nextPen))
+        marks<<"SP1;"<<nl;
     std::string replacement=marks.str();
     replacement.erase(replacement.size()-std::char_traits<char>::length(nl));
-    output=input.substr(0,paths[border].start)+replacement+input.substr(paths[border].end);
+    output=input.substr(0,selection)+replacement+input.substr(paths[border].end);
     return true;
 }

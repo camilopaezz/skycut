@@ -99,6 +99,10 @@ int main(int argc,char **argv) {
     // Exercise the real client's intermediate Corel HPGL through the send hook.
     std::string corel=Read(dir+"/skycutexport.job");
     Check(PltConvertGuides(corel,expected));
+    Check(expected.find("LT;\r\nSP8;\r\nPU-20401 2399;")!=std::string::npos);
+    Check(expected.find("PU-19761 2399;\r\nPD-19881 2399;")!=std::string::npos);
+    Check(expected.find("LT;\r\nSP8;\r\nPU19999 -2401;")!=std::string::npos);
+    Check(expected.substr(expected.find("LT;\r\nSP5;"))==corel.substr(corel.find("LT;\r\nSP5;")));
     files[L"job"]=corel;
     JobOnGo(nullptr,WM_CC_PING,0,0);
     Check(sent.size()==5 && files[L"job.before-guides"]==corel);
