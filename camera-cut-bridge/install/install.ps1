@@ -7,7 +7,8 @@ param(
     [string]$InstallDir = "C:\Program Files\CameraCut",
     [Parameter(Mandatory = $true)]
     [string]$BridgeExe,
-    [string]$RepoMch
+    [string]$RepoMch,
+    [switch]$PreserveGuides
 )
 
 Set-StrictMode -Version Latest
@@ -188,6 +189,15 @@ Write-Host "Installed bridge $BridgeExe -> $destExe"
 
 if (Test-Path -LiteralPath $destMch) {
     Invoke-PePatch -Source $destMch -Dest $destMch
+    if ($PreserveGuides) {
+        $guidePatch = Join-Path (Split-Path -Parent $patchPy) 'patch_mch_guides_scoped.py'
+        $guideOutput = "$destMch.guides-patchtmp"
+        $guideArgs = @($py.Prefix) + @($guidePatch, $destMch, $guideOutput)
+        & $py.File @guideArgs
+        if ($LASTEXITCODE -ne 0) { throw 'Guide compatibility patch failed; vendor version may be unsupported.' }
+        Move-Item -LiteralPath $guideOutput -Destination $destMch -Force
+        Write-Host 'Installed guide-preserving CameraCutMch compatibility patch.'
+    }
 }
 
 # BRIDGE defaults: use vendor core for real cuts (idempotent)

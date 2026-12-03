@@ -4,6 +4,8 @@
 #include <string.h>
 #include <tlhelp32.h>
 
+static const wchar_t *CORE_TITLE = L"CameraCut Vendor Engine";
+
 typedef struct CoreEnumCtx {
     DWORD pid;
     HWND hwnd;
@@ -28,11 +30,23 @@ static BOOL CALLBACK CoreEnumProc(HWND hwnd, LPARAM lp)
     cls[0] = 0;
     GetWindowTextW(hwnd, title, 64);
     GetClassNameW(hwnd, cls, 64);
-    /* Vendor core keeps title "CameraCut", often class #32770. */
-    if (_wcsicmp(title, CAMERACUT_TITLE) != 0)
+    /* Locate only the verified engine process, including after we rename it. */
+    if (_wcsicmp(title, CAMERACUT_TITLE) != 0 &&
+        _wcsicmp(title, CORE_TITLE) != 0)
         return TRUE;
     if (cls[0] && _wcsicmp(cls, L"#32770") != 0)
         return TRUE;
+
+    // Corel must find the bridge alone using the vendor's original title.
+    if (_wcsicmp(title, CAMERACUT_TITLE) == 0) {
+        DWORD_PTR result = 0;
+        if (!SendMessageTimeoutW(hwnd, WM_SETTEXT, 0, (LPARAM)CORE_TITLE,
+                                 SMTO_ABORTIFHUNG, 1000, &result) || !result) {
+            Logf(L"core routing: could not rename hwnd=%p gle=%lu", hwnd, GetLastError());
+            return TRUE;
+        }
+        Logf(L"core routing: reserved CameraCut title for bridge; engine hwnd=%p", hwnd);
+    }
 
     ctx->hwnd = hwnd;
     return FALSE;
@@ -93,6 +107,17 @@ static DWORD CoreFindPid(void)
 bool CoreIsRunning(void)
 {
     return CoreFindPid() != 0;
+}
+
+void CoreMaintainRouting(void)
+{
+    // A vendor settings dialog can restore its caption. Reassert ownership
+    // without waiting for a Send, which could otherwise bypass the bridge.
+    CoreEnumCtx ctx = {};
+    ctx.pid = CoreFindPid();
+    ctx.skip = GetMainDlg();
+    if (ctx.pid)
+        EnumWindows(CoreEnumProc, (LPARAM)&ctx);
 }
 
 HWND CoreFindWindow(void)

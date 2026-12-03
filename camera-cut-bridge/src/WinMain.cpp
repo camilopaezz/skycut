@@ -10,7 +10,8 @@ static int IsOtherBridgeInstance(HWND hwnd)
     HANDLE h = NULL;
     wchar_t path[MAX_PATH];
     DWORD n;
-    const wchar_t *base;
+    const Paths *paths = GetPaths();
+    wchar_t bridgePath[MAX_PATH];
 
     if (!hwnd)
         return 0;
@@ -29,10 +30,12 @@ static int IsOtherBridgeInstance(HWND hwnd)
     }
     CloseHandle(h);
 
-    base = wcsrchr(path, L'\\');
-    base = base ? base + 1 : path;
-    /* Only treat another bridge as the single-instance owner. */
-    return _wcsicmp(base, L"CameraCut.exe") == 0;
+    /* The vendor has the same basename. Compare the installed full path. */
+    if (!paths)
+        return 0;
+    _snwprintf(bridgePath, MAX_PATH, L"%s\\CameraCut.exe", paths->installDir);
+    bridgePath[MAX_PATH - 1] = 0;
+    return _wcsicmp(path, bridgePath) == 0;
 }
 
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nCmdShow)
