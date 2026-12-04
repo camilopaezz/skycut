@@ -75,10 +75,11 @@ powershell -ExecutionPolicy Bypass -File install\uninstall.ps1
 
 Restores `*.vendor.bak` if present. Does not undo ACL changes unless `-ResetAcl`.
 
-## Enable the scoped guías patch
+## Scoped guías patch (not needed)
 
-Install the bridge and receiver patch together for automatic conversion through
-the vendor pipeline. From `camera-cut-bridge/`, elevated:
+The current bridge emits no provenance marker, so this patch has no effect on
+its jobs and the marks are not cut. It is kept for reference only. To apply it
+anyway, from `camera-cut-bridge/`, elevated:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File install\install.ps1 -BridgeExe .\build\Release\CameraCut.exe -PreserveGuides

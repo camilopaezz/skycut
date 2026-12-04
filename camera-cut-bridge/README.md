@@ -6,16 +6,18 @@ Run Corel and CameraCut as the normal Windows user.
 
 With **CutOutline enabled**, the bridge replaces a supported enclosing rectangle
 with four corner guías and a direction mark while preserving artwork cuts.
-The paired, scoped Camera Cutter patch preserves those marks only for
-bridge-converted jobs; other jobs follow the original vendor behavior.
+Camera Cutter receives the marks and strips them from the cut path with its
+original normalization, so the plotter cuts only the artwork. The bridge no
+longer tags jobs for the scoped Camera Cutter patch; an installed scoped patch
+treats bridge jobs like any other job.
 
 With `CutOrder=1` under `[BRIDGE]` in `CameraCut.cfg`, the bridge also orders
 cuts in zigzag rows from bottom to top: left to right, then right to left.
 See [Cut order](../docs/send-workflow.md#cut-order).
 
-The scoped workflow was verified through `skycut_test7.plt`: the frame was gone,
-all five guides were present, and artwork motion matched the original.
-Physical cutting and registration recognition remain untested.
+Offline replay of the receiver's normalization confirms the marks are removed
+and the artwork is unchanged. Registration recognition with the stripped
+marks still needs a physical test.
 
 ## Quick start
 
@@ -31,7 +33,7 @@ Back up the installation and close the applications. Run installation once as
 administrator, using the matching vendor binaries:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File install\install.ps1 -BridgeExe .\build\Release\CameraCut.exe -PreserveGuides
+powershell -ExecutionPolicy Bypass -File install\install.ps1 -BridgeExe .\build\Release\CameraCut.exe
 ```
 
 Daily use needs no Python runtime. Installation/patch tools use Python 3.

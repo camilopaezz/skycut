@@ -105,7 +105,6 @@ bridge's order in its final PLT.
 | `%TEMP%\skycutexport.job` | Corel writes each export; bridge replaces it atomically after guide conversion or reordering |
 | `%TEMP%\skycutexport.job.before-guides` | Original job saved whenever the bridge changes it, replacing the previous backup |
 | `%LOCALAPPDATA%\CameraCut\bridge.log` | Appended diagnostics |
-| Receiver input buffer | Provenance marker removed in memory before normalization |
 | Corel document and unrelated PLTs | No bridge edits |
 | User-selected PLT destination | Written by Camera Cutter when the user chooses Save to file |
 
@@ -114,12 +113,15 @@ Read/write/backup/replacement failures stop forwarding and are logged.
 was removed. Preserve Temp evidence before another Send. Check timestamps:
 `.before-guides` can belong to an older job when the new one was not converted.
 
-## Scoped guide preservation
+## Guide stripping by Camera Cutter
 
-Camera Cutter removes small corner and direction marks during normalization.
-Correct guide commands in the intermediate job can disappear from its PLT.
+Camera Cutter removes small corner and direction marks during normalization,
+so they do not appear in its PLT and are not cut. The bridge relies on this:
+it sends the marks for registration and lets the vendor code strip them.
 
-Successfully converted Corel jobs receive eight consecutive pen-up-only origin
+### Superseded scoped preservation
+
+An earlier bridge tagged converted Corel jobs with eight consecutive pen-up-only origin
 tokens. They contain no cutting moves. The scoped receiver hook recognizes and
 removes this marker from the received input before parsing. A flag on the
 current normalization call's stack bypasses the two removal stages only for
@@ -128,8 +130,8 @@ that marked job. Unmarked jobs execute the original vendor branches.
 There is no shared mode, next-job latch, timer, or sidecar controlling guide
 preservation. A copied converted job retains its provenance until processed.
 The marker is a compatibility convention, not cryptographic authentication.
-The patch affects both export and eventual cutting of tagged jobs, and must
-remain paired with the marker-emitting bridge.
+Preserved marks were then cut by the plotter, so the bridge no longer emits
+the marker. Without it, the scoped receiver runs the original vendor branches.
 
 See [the findings and limits](investigation-findings.md) and
 [offline regression replay](testing.md).

@@ -92,7 +92,8 @@ bool CorelConvertGuides(const std::string &input, std::string &output)
     if(border==paths.size()) return false;
     // Use the manual geometry and LT/SP8 corner objects. The engine reserves
     // SP3 and excludes that pen when CutOutline is enabled, so the direction
-    // mark also uses SP8 to survive processing. Mch must retain guide motion.
+    // mark also uses SP8 so the engine passes it to Mch. Mch reads the marks
+    // for registration and strips them from the cut path itself.
     size_t selection=input.rfind("SP1;",paths[border].start);
     if(selection==std::string::npos ||
        Trim(input.substr(selection,paths[border].start-selection))!="SP1;") return false;
@@ -100,10 +101,6 @@ bool CorelConvertGuides(const std::string &input, std::string &output)
     std::ostringstream marks;
     marks<<"SP8;"<<nl;
     const auto emit=[&](const char *op,int x,int y) {marks<<op<<x<<' '<<y<<';'<<nl;};
-    // Provenance marker: eight pen-up-only origin tokens, never cutting.
-    // The scoped Mch receiver removes them before normalization and keeps
-    // its decision on this job's stack frame, not in persistent state.
-    for(int i=0;i<8;++i) emit("PU",left,top);
     // Same 400-unit L marks and 120-unit direction mark as the client's
     // final guias PLT. Retain source coordinates for the vendor engine.
     // The fixture's long axis is X; use the equivalent rotated layout for Y.

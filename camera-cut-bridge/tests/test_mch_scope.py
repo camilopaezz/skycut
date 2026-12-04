@@ -84,6 +84,8 @@ def main():
         converted=replay(args.scoped,tagged,True,base)
         assert ordinary==baseline,'Unmarked guided job differs from original vendor'
         assert all(mark not in ordinary for mark in corners)
+        assert b'U0,640' not in ordinary,'Unmarked direction mark must be stripped'
+        assert ordinary[ordinary.index(b'U402,38399'):]==data[data.index(b'U402,38399'):]
         assert all(mark in converted for mark in corners)
         assert b'U0,640 D0,520' in converted
         assert converted[converted.index(b'U402,38399'):]==baseline[baseline.index(b'U402,38399'):]
