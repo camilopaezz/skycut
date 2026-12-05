@@ -9,6 +9,10 @@ with four corner guías and a direction mark while preserving artwork cuts.
 The paired, scoped Camera Cutter patch preserves those marks only for
 bridge-converted jobs; other jobs follow the original vendor behavior.
 
+With `CutOrder=1` under `[BRIDGE]` in `CameraCut.cfg`, the bridge also orders
+cuts in zigzag rows from bottom to top: left to right, then right to left.
+See [Cut order](../docs/send-workflow.md#cut-order).
+
 The scoped workflow was verified through `skycut_test7.plt`: the frame was gone,
 all five guides were present, and artwork motion matched the original.
 Physical cutting and registration recognition remain untested.

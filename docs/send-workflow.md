@@ -62,12 +62,48 @@ because the engine filters it when CutOutline is enabled. Inherited pen state
 is restored if subsequent content does not select its own pen. These dimensions
 and orientation handling have only been checked against the supplied samples.
 
+## Cut order
+
+With `CutOrder=1` under `[BRIDGE]` in `CameraCut.cfg`, the bridge reorders the
+Corel export's cut objects before forwarding. The setting defaults to 0, is
+reloaded before each Send, and works with or without CutOutline. When both are
+on, guide conversion runs first and the guide block stays at the start.
+
+Ordering uses Corel page coordinates. On the cutter, page left/right is the
+knife carriage and page up/down is the rollers. Rows go from bottom to top and
+alternate left-to-right and right-to-left, so the carriage continues from where
+the previous row ended and the rollers mostly feed one way.
+
+Rows hold only innermost shapes: those that contain no other shape. A row is as
+tall as the median innermost shape, measured between shape centres. A tall
+outline, such as one around a column of lettering, therefore never makes its
+contents one row. Within that order:
+
+- An open single stroke starts at the end nearer the knife.
+- A closed shape keeps its outline and winding but starts on the segment whose
+  midpoint is nearest the knife.
+- Shapes inside a closed shape on the same pen are cut before it, so an outline
+  never frees material whose details are still uncut. The outline is cut as
+  soon as the last shape inside it is done.
+- Objects are reordered only within their pen, and pens keep the order the
+  export first used them.
+- A combined or grouped Corel object exports as one block with several
+  shapes. Each shape is ordered as its own object on the same pen.
+- Pen 3 holds manual registration marks. Those blocks stay whole, unchanged,
+  and in their export position.
+
+Only the observed Corel dialect is reordered (`IN`, settings, then `LT; SPn;`
+objects with absolute `PU`/`PD` moves). Other input, including the final cutter
+dialect, is forwarded unchanged. Jobs above 20,000 objects keep export order.
+A live export (`violet.plt`, December 4, 2026) confirmed Camera Cutter keeps the
+bridge's order in its final PLT.
+
 ## Files changed by Send
 
 | File or data | Effect |
 | --- | --- |
-| `%TEMP%\skycutexport.job` | Corel writes each export; bridge replaces it atomically after successful conversion |
-| `%TEMP%\skycutexport.job.before-guides` | Original job saved on conversion, replacing the previous conversion backup |
+| `%TEMP%\skycutexport.job` | Corel writes each export; bridge replaces it atomically after guide conversion or reordering |
+| `%TEMP%\skycutexport.job.before-guides` | Original job saved whenever the bridge changes it, replacing the previous backup |
 | `%LOCALAPPDATA%\CameraCut\bridge.log` | Appended diagnostics |
 | Receiver input buffer | Provenance marker removed in memory before normalization |
 | Corel document and unrelated PLTs | No bridge edits |

@@ -1,5 +1,6 @@
 #include "CameraCutBridge.h"
 #include "PltGuides.h"
+#include "CutOrder.h"
 #include <algorithm>
 #include <cstring>
 #include <cstdlib>
@@ -14,15 +15,15 @@ struct Event {UINT msg;WPARAM w;LPARAM l;};
 static std::map<std::wstring,std::string> files;
 static std::vector<Event> sent;
 static bool failWrite=false, failReplace=false;
-static Cfg cfg={1,1};
-static int savedCutOutline=1;
+static Cfg cfg={1,1,0};
+static int savedCutOutline=1, savedCutOrder=0;
 static Paths paths={L"job",L"temp"};
 static std::string expected;
 static void Check(bool b) {if(!b) std::abort();}
 void Logf(const wchar_t*,...) {}
 void SetStatus(HWND,const wchar_t*) {}
 Cfg *GetCfg() {return &cfg;}
-bool CfgLoad(Cfg *c) {c->cutOutlineEn=savedCutOutline;return true;}
+bool CfgLoad(Cfg *c) {c->cutOutlineEn=savedCutOutline;c->cutOrderEn=savedCutOrder;return true;}
 const Paths *GetPaths() {return &paths;}
 HANDLE CreateFileW(const wchar_t*p,DWORD,DWORD,void*,DWORD mode,DWORD,HANDLE) {
     if(!files.count(p)) return INVALID_HANDLE_VALUE;
@@ -122,5 +123,22 @@ int main(int argc,char **argv) {
     Check(PltConvertGuides(corel,expected));files[L"job"]=corel;
     JobOnGo(nullptr,WM_CC_PING,0,0);
     Check(sent.size()==8);
-    std::cout<<"Send pipeline: CutOutline off/on,  conversion before forward, backup, registration parameters, repeat sends, existing guides, failed write/replace, missing and unsupported jobs passed.\n";
+    // CutOrder alone reorders the Corel export without adding guides.
+    savedCutOutline=0;savedCutOrder=1;
+    Check(CorelOrderCuts(corel,expected) && expected.find("SP8;")==std::string::npos);
+    files[L"job"]=corel;
+    JobOnGo(nullptr,WM_CC_PING,0,0);
+    Check(sent.size()==9 && files[L"job.before-guides"]==corel);
+    // Both settings: guides first, then ordering of the remaining artwork.
+    savedCutOutline=1;
+    std::string guided;
+    Check(PltConvertGuides(corel,guided) && CorelOrderCuts(guided,expected));
+    files[L"job"]=corel;
+    JobOnGo(nullptr,WM_CC_PING,0,0);
+    Check(sent.size()==10 && files[L"job.before-guides"]==corel);
+    // Final cutter PLT is outside CutOrder's dialect and still gets guides.
+    expected=Read(dir+"/corteLaGuias.plt");files[L"job"]=original;
+    JobOnGo(nullptr,WM_CC_PING,0,0);
+    Check(sent.size()==11);
+    std::cout<<"Send pipeline: CutOutline off/on, CutOrder alone and combined, conversion before forward, backup, registration parameters, repeat sends, existing guides, failed write/replace, missing and unsupported jobs passed.\n";
 }

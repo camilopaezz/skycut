@@ -62,6 +62,7 @@ typedef struct Cfg {
     double knifeOffset;
     int mchAutoStart;
     int useVendorCore;
+    int cutOrderEn; /* [BRIDGE] CutOrder: zigzag rows, bottom to top */
 } Cfg;
 
 void LogInit(const Paths *paths);
