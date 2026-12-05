@@ -21,6 +21,7 @@ static void CfgDefaults(Cfg *c)
     /* Prefer vendor core for real cut; Mch alone does not receive Corel jobs. */
     c->mchAutoStart = 0;
     c->useVendorCore = 1;
+    c->cutOrderEn = 0;
 }
 
 static int WideToAnsiPath(const wchar_t *wide, char *ansi, int cap)
@@ -113,11 +114,13 @@ bool CfgLoad(Cfg *c)
     c->knifeOffset = IniGetDoubleA("SETUP", "KnifeOffset", "0", iniA);
     c->mchAutoStart = (int)GetPrivateProfileIntA("BRIDGE", "MchAutoStart", 0, iniA);
     c->useVendorCore = (int)GetPrivateProfileIntA("BRIDGE", "UseVendorCore", 1, iniA);
+    c->cutOrderEn = (int)GetPrivateProfileIntA("BRIDGE", "CutOrder", 0, iniA);
 
     g_cfg = *c;
     g_cfgReady = 1;
-    Logf(L"cfg loaded %s close=%.2f offset=%.2f mchAutoStart=%d useVendorCore=%d",
-         paths->cfgPath, c->closeMm, c->offsetMm, c->mchAutoStart, c->useVendorCore);
+    Logf(L"cfg loaded %s close=%.2f offset=%.2f mchAutoStart=%d useVendorCore=%d cutOrder=%d",
+         paths->cfgPath, c->closeMm, c->offsetMm, c->mchAutoStart, c->useVendorCore,
+         c->cutOrderEn);
     return true;
 }
 
@@ -150,6 +153,7 @@ bool CfgSave(const Cfg *c)
     IniWriteDoubleA("SETUP", "KnifeOffset", c->knifeOffset, iniA);
     IniWriteIntA("BRIDGE", "MchAutoStart", c->mchAutoStart, iniA);
     IniWriteIntA("BRIDGE", "UseVendorCore", c->useVendorCore, iniA);
+    IniWriteIntA("BRIDGE", "CutOrder", c->cutOrderEn, iniA);
 
     Logf(L"cfg saved %s", paths->cfgPath);
     return true;

@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(CTest)
 if(BUILD_TESTING)
-  add_executable(job_send_test src/Job.cpp src/PltGuides.cpp src/CorelGuides.cpp tests/job_send.cpp)
+  add_executable(job_send_test src/Job.cpp src/PltGuides.cpp src/CorelGuides.cpp src/CutOrder.cpp tests/job_send.cpp)
   target_include_directories(job_send_test BEFORE PRIVATE tests/ipc_stub include)
   add_test(NAME job_send COMMAND job_send_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
   add_executable(ipc_send_test src/Ipc.cpp tests/ipc_send.cpp)
@@ -14,6 +14,9 @@ if(BUILD_TESTING)
   add_executable(plt_guides_test src/PltGuides.cpp src/CorelGuides.cpp tests/plt_guides_native.cpp)
   target_include_directories(plt_guides_test PRIVATE include)
   add_test(NAME plt_guides COMMAND plt_guides_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+  add_executable(cut_order_test src/CutOrder.cpp src/PltGuides.cpp src/CorelGuides.cpp tests/cut_order.cpp)
+  target_include_directories(cut_order_test PRIVATE include)
+  add_test(NAME cut_order COMMAND cut_order_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 endif()
 if(NOT WIN32)
   return()
@@ -36,7 +39,7 @@ add_executable(CameraCut WIN32
   src/Paths.cpp
   src/Ipc.cpp
   src/Job.cpp
-  src/PltGuides.cpp src/CorelGuides.cpp
+  src/PltGuides.cpp src/CorelGuides.cpp src/CutOrder.cpp
   src/Cfg.cpp
   src/Mch.cpp
   src/Core.cpp
