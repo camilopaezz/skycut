@@ -42,6 +42,19 @@ Need: **Desktop development with C++** workload (MSVC, Windows SDK, CMake option
 
 Targets: `CameraCut`, `sendmsg`, `fake_mch`.
 
+## CI and release zip
+
+`.github/workflows/build.yml` builds the bridge on `windows-latest` (x64,
+Release), runs the native and Python tests, and packages the result with
+`.github/package.ps1`. Every push and PR to `main` uploads a `skycut-dev-<sha>`
+workflow artifact. Pushing a version tag (for example `1.2`) also publishes
+`skycut-<tag>.zip` as a GitHub release.
+
+The zip mirrors the repository layout, so `install.ps1` finds its patchers in
+`..\tools\`. It holds the Corel macros, the vendor `CameraCut/` files, the
+built `camera-cut-bridge/bin/CameraCut.exe` and `sendmsg.exe`, the install
+scripts, the docs, `INSTALL.txt`, and `SHA256SUMS.txt`.
+
 ## Install
 
 Elevated, once:
