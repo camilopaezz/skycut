@@ -1,0 +1,81 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['[0-9]*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Configure
+        working-directory: camera-cut-bridge
+        run: cmake -S . -B build -A x64
+
+      - name: Build
+        working-directory: camera-cut-bridge
+        run: cmake --build build --config Release
+
+      - name: Native tests
+        working-directory: camera-cut-bridge
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Python tests
+        working-directory: camera-cut-bridge
+        run: python -m unittest discover -s tests -p 'test_plt_guides.py'
+
+      - name: Version
+        id: version
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME }
+          else { $v = "dev-$($env:GITHUB_SHA.Substring(0, 7))" }
+          "value=$v" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+      - name: Package
+        id: package
+        run: ./.github/package.ps1 -BuildDir camera-cut-bridge/build -Version ${{ steps.version.outputs.value }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skycut-${{ steps.version.outputs.value }}
+          path: dist/skycut-${{ steps.version.outputs.value }}/
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: skycut-${{ github.ref_name }}
+          path: skycut-${{ github.ref_name }}
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          zip -r "skycut-$TAG.zip" "skycut-$TAG"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "skycut-$TAG.zip" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "skycut-$TAG.zip" --title "SkyCut $TAG" --generate-notes --repo "$GITHUB_REPOSITORY"
+          fi
