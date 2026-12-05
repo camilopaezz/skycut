@@ -51,7 +51,7 @@ workflow artifact. Pushing a version tag (for example `1.2`) also publishes
 `skycut-<tag>.zip` as a GitHub release.
 
 The zip mirrors the repository layout, so `install.ps1` finds its patchers in
-`..	ools\`. It holds the Corel macros, the vendor `CameraCut/` files, the
+`..\tools\`. It holds the Corel macros, the vendor `CameraCut/` files, the
 built `camera-cut-bridge/bin/CameraCut.exe` and `sendmsg.exe`, the install
 scripts, the docs, `INSTALL.txt`, and `SHA256SUMS.txt`.
 
