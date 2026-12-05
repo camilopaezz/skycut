@@ -1,7 +1,9 @@
 #include "CutOrder.h"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -11,7 +13,7 @@ struct Point { long long x, y; };
 struct Move { std::string lead, coords; bool down; Point p; };
 struct Block {
     std::string head; // "LT;" and "SPn;" tokens exactly as exported
-    std::string raw;  // the whole block exactly as exported, for fixed blocks
+    size_t rawBegin = 0, rawEnd = 0; // the block's exported bytes, for fixed blocks
     int pen = -1;
     std::vector<Move> moves;
     long long minX = 0, minY = 0, maxX = 0, maxY = 0;
@@ -24,17 +26,17 @@ struct Placement { size_t block; bool reverse; size_t rotate; };
 // Corel manual registration marks use pen 3; they are never reordered.
 const int kMarkPen = 3;
 
-std::string Trim(const std::string &s) {
-    size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
-    return a == std::string::npos ? "" : s.substr(a, b - a + 1);
-}
+const char *const kSpace = " \t\r\n";
+bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
 bool ParseInt(const std::string &s, size_t &i, long long &v) {
-    size_t start = i;
-    if (i < s.size() && s[i] == '-') ++i;
+    bool negative = i < s.size() && s[i] == '-';
+    if (negative) ++i;
     size_t digits = i;
-    while (i < s.size() && std::isdigit((unsigned char)s[i]) && i - digits < 8) ++i;
+    long long n = 0;
+    while (i < s.size() && std::isdigit((unsigned char)s[i]) && i - digits < 8) n = n * 10 + (s[i++] - '0');
     if (i == digits || (i < s.size() && std::isdigit((unsigned char)s[i]))) return false;
-    v = std::atoll(s.substr(start, i - start).c_str());
+    v = negative ? -n : n;
     return true;
 }
 // Accepts "PUx y" / "PDx,y", matching the Corel converter's move syntax.
@@ -102,10 +104,44 @@ public:
         // Cut shapes nested inside a closed shape before that shape, so an
         // enclosing outline never frees material whose details are uncut.
         // The parent is the smallest enclosing closed shape on the same pen.
+        // Closed shapes are indexed by the grid cells their boxes cover. A
+        // shape enclosing c covers c's bottom-left corner, so only that
+        // corner's cell holds candidates, in the same order as ids.
+        long long x0 = blocks[ids[0]].minX, y0 = blocks[ids[0]].minY;
+        long long x1 = blocks[ids[0]].maxX, y1 = blocks[ids[0]].maxY;
+        for (size_t id : ids) {
+            x0 = std::min(x0, blocks[id].minX); y0 = std::min(y0, blocks[id].minY);
+            x1 = std::max(x1, blocks[id].maxX); y1 = std::max(y1, blocks[id].maxY);
+        }
+        // About one cell per shape, shaped like the artwork.
+        const double cells = (double)ids.size(), w = (double)(x1 - x0 + 1), h = (double)(y1 - y0 + 1);
+        const long long cols = std::max(1LL, std::min((long long)cells, (long long)std::sqrt(cells * w / h)));
+        const long long rows = std::max(1LL, std::min((long long)cells, (long long)(cells / cols)));
+        const long long cellW = (x1 - x0) / cols + 1, cellH = (y1 - y0) / rows + 1;
+        // Shapes spanning many cells (outlines) go in one list checked for
+        // every shape, which bounds the grid's memory.
+        std::vector<std::vector<size_t> > grid((size_t)(cols * rows));
+        std::vector<size_t> large;
+        for (size_t p : ids) {
+            const Block &b = blocks[p];
+            if (!b.closed) continue;
+            const long long gx0 = (b.minX - x0) / cellW, gx1 = (b.maxX - x0) / cellW;
+            const long long gy0 = (b.minY - y0) / cellH, gy1 = (b.maxY - y0) / cellH;
+            if ((gx1 - gx0 + 1) * (gy1 - gy0 + 1) > 16) { large.push_back(p); continue; }
+            for (long long gy = gy0; gy <= gy1; ++gy)
+                for (long long gx = gx0; gx <= gx1; ++gx)
+                    grid[(size_t)(gy * cols + gx)].push_back(p);
+        }
         for (size_t c : ids) {
             size_t parent = blocks.size();
-            for (size_t p : ids) {
-                if (p == c || !blocks[p].closed || !Contains(p, c)) continue;
+            const long long gx = (blocks[c].minX - x0) / cellW, gy = (blocks[c].minY - y0) / cellH;
+            const std::vector<size_t> &cell = grid[(size_t)(gy * cols + gx)];
+            // ids ascend, so merging both lists by index visits candidates in
+            // the same order as a scan of ids.
+            for (size_t a = 0, l = 0; a < cell.size() || l < large.size();) {
+                size_t p = l == large.size() || (a < cell.size() && cell[a] < large[l])
+                               ? cell[a++] : large[l++];
+                if (p == c || !Contains(p, c)) continue;
                 if (parent == blocks.size() || Contains(parent, p)) parent = p;
             }
             parents_[c] = parent;
@@ -223,16 +259,18 @@ private:
     }
 };
 
-std::string Render(const Block &b, const Placement &p) {
-    std::string s = b.head;
+void Render(const Block &b, const Placement &p, std::string &s) {
+    s += b.head;
     const size_t n = b.moves.size();
     for (size_t i = 0; i < n; ++i) {
         size_t from = i;
         if (p.reverse) from = n - 1 - i;
         else if (p.rotate) from = (p.rotate + i) % (n - 1);
-        s += b.moves[i].lead + (b.moves[i].down ? "PD" : "PU") + b.moves[from].coords + ";";
+        s += b.moves[i].lead;
+        s += b.moves[i].down ? "PD" : "PU";
+        s += b.moves[from].coords;
+        s += ';';
     }
-    return s;
 }
 }
 
@@ -244,49 +282,55 @@ bool CorelOrderCuts(const std::string &input, std::string &output)
     std::vector<Block> blocks;
     bool initialized = false, needPen = false;
     size_t offset = 0;
+    std::string body;
+    Move move;
     while (offset < input.size()) {
         size_t end = input.find(';', offset);
         if (end == std::string::npos) {
-            if (!Trim(input.substr(offset)).empty()) return false;
-            trailer += input.substr(offset);
+            if (input.find_first_not_of(kSpace, offset) != std::string::npos) return false;
+            trailer.append(input, offset, std::string::npos);
             break;
         }
-        std::string token = input.substr(offset, end + 1 - offset);
-        std::string body = Trim(token.substr(0, token.size() - 1));
-        size_t leadEnd = token.find_first_not_of(" \t\r\n");
+        // The token is input[offset, end]; body is it without ';' or the
+        // surrounding whitespace.
+        const size_t size = end + 1 - offset;
+        size_t a = input.find_first_not_of(kSpace, offset), b = end;
+        while (b > a && IsSpace(input[b - 1])) --b;
+        body.assign(input, a, b - a);
+        const size_t start = offset, lead = a - offset;
         offset = end + 1;
-        Move move;
         int pen;
         if (!initialized) {
             if (body != "IN") return false;
             initialized = true;
-            header += token;
+            header.append(input, start, size);
         } else if (!trailer.empty()) {
             // Only a closing pen selection may follow the last object.
             if (!ParsePen(body, pen)) return false;
-            trailer += token;
+            trailer.append(input, start, size);
         } else if (body == "LT") {
             if (needPen || (!blocks.empty() && blocks.back().moves.empty())) return false;
             blocks.push_back(Block());
-            blocks.back().head = token;
-            blocks.back().raw = token;
+            blocks.back().head.assign(input, start, size);
+            blocks.back().rawBegin = start;
+            blocks.back().rawEnd = offset;
             needPen = true;
         } else if (blocks.empty()) {
             if (!IsSetting(body)) return false;
-            header += token;
+            header.append(input, start, size);
         } else if (needPen) {
             if (!ParsePen(body, pen)) return false;
             blocks.back().pen = pen;
-            blocks.back().head += token;
-            blocks.back().raw += token;
+            blocks.back().head.append(input, start, size);
+            blocks.back().rawEnd = offset;
             needPen = false;
         } else if (ParseMove(body, move)) {
             if (blocks.back().moves.empty() && move.down) return false;
-            move.lead = token.substr(0, leadEnd);
-            blocks.back().moves.push_back(move);
-            blocks.back().raw += token;
+            move.lead.assign(input, start, lead);
+            blocks.back().moves.push_back(std::move(move));
+            blocks.back().rawEnd = offset;
         } else if (ParsePen(body, pen) && !blocks.back().moves.empty()) {
-            trailer = token;
+            trailer.assign(input, start, size);
         } else {
             return false; // Relative moves, arcs, labels, scaling, etc.
         }
@@ -313,19 +357,21 @@ bool CorelOrderCuts(const std::string &input, std::string &output)
     // Corel exports a combined or grouped object as one block with several
     // pen-up subpaths. Cut each subpath as its own object on the same pen.
     std::vector<Block> units;
-    for (const Block &b : blocks) {
-        if (b.fixed) { units.push_back(b); continue; }
-        for (const Move &m : b.moves) {
+    units.reserve(blocks.size());
+    for (Block &b : blocks) {
+        if (b.fixed) { units.push_back(std::move(b)); continue; }
+        for (Move &m : b.moves) {
             if (!m.down) {
                 units.push_back(Block());
                 units.back().head = b.head;
                 units.back().pen = b.pen;
             }
-            units.back().moves.push_back(m);
+            units.back().moves.push_back(std::move(m));
         }
     }
     blocks.swap(units);
-    // Nesting is quadratic; leave very large jobs in export order.
+    // Nesting is still quadratic when many large outlines overlap; leave
+    // very large jobs in export order.
     if (blocks.size() > 20000) return false;
     for (Block &b : blocks) Measure(b);
 
@@ -367,9 +413,14 @@ bool CorelOrderCuts(const std::string &input, std::string &output)
         orderer.Run(pos, order);
     }
 
-    std::string result = header;
-    for (const Placement &p : order)
-        result += blocks[p.block].fixed ? blocks[p.block].raw : Render(blocks[p.block], p);
+    std::string result;
+    result.reserve(input.size() + input.size() / 4);
+    result = header;
+    for (const Placement &p : order) {
+        const Block &b = blocks[p.block];
+        if (b.fixed) result.append(input, b.rawBegin, b.rawEnd - b.rawBegin);
+        else Render(b, p, result);
+    }
     result += trailer;
     if (result == input) return false;
     output = result;
