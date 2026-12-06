@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include "PltGuides.h"
+#include "CutOrder.h"
 #include <string>
 #include <exception>
 
@@ -108,7 +109,7 @@ static void JobLogIfExistsA(const char *pathA)
 }
 
 // Prepare the exact file the vendor consumes. Never scan or rewrite unrelated PLTs.
-static bool JobPrepareGuides(const wchar_t *path)
+static bool JobPrepare(const wchar_t *path, bool guides, bool order)
 {
     HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -130,10 +131,27 @@ static bool JobPrepareGuides(const wchar_t *path)
         Logf(L"guide conversion: incomplete read");
         return false;
     }
-    if (!PltConvertGuides(input, output)) {
-        Logf(L"guide conversion: unchanged (existing guides or unsupported/ambiguous PLT)");
-        return true;
+    std::string step;
+    output = input;
+    if (guides) {
+        if (PltConvertGuides(output, step)) {
+            output.swap(step);
+            Logf(L"guide conversion: enclosing rectangle replaced");
+        } else {
+            Logf(L"guide conversion: unchanged (existing guides or unsupported/ambiguous PLT)");
+        }
     }
+    // Order after guide conversion so the removed frame is never reordered.
+    if (order) {
+        if (CorelOrderCuts(output, step)) {
+            output.swap(step);
+            Logf(L"cut order: zigzag rows applied");
+        } else {
+            Logf(L"cut order: unchanged (already ordered or unsupported PLT)");
+        }
+    }
+    if (output == input)
+        return true;
     std::wstring backup = std::wstring(path) + L".before-guides";
     wchar_t temp[MAX_PATH];
     const Paths *paths = GetPaths();
@@ -153,11 +171,11 @@ static bool JobPrepareGuides(const wchar_t *path)
     if (saved)
         saved = ReplaceFileW(path, temp, NULL, 0, NULL, NULL) != FALSE;
     if (!saved) {
-        Logf(L"guide conversion: save failed gle=%lu; send stopped", GetLastError());
+        Logf(L"job preparation: save failed gle=%lu; send stopped", GetLastError());
         DeleteFileW(temp);
         return false;
     }
-    Logf(L"guide conversion: enclosing rectangle replaced; backup=%s", backup.c_str());
+    Logf(L"job preparation: saved; backup=%s", backup.c_str());
     return true;
 }
 
@@ -175,7 +193,8 @@ void JobOnGo(HWND hDlg, UINT readyMessage, WPARAM wParam, LPARAM lParam)
 
     Logf(L"go");
 
-    // Setup can change between sends. Use the current saved CutOutline value.
+    // Setup can change between sends. Use the current saved CutOutline and
+    // CutOrder values.
     Cfg *cfg = GetCfg();
     CfgLoad(cfg);
     paths = GetPaths();
@@ -185,20 +204,24 @@ void JobOnGo(HWND hDlg, UINT readyMessage, WPARAM wParam, LPARAM lParam)
         if (attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY)) {
             haveJob = 1;
             JobLogFile(paths->jobPath);
-            if (cfg && cfg->cutOutlineEn) {
+            bool guides = cfg && cfg->cutOutlineEn;
+            bool order = cfg && cfg->cutOrderEn;
+            if (!guides)
+                Logf(L"guide conversion: skipped (CutOutline disabled)");
+            if (!order)
+                Logf(L"cut order: skipped (CutOrder disabled)");
+            if (guides || order) {
                 bool prepared = false;
                 try {
-                    prepared = JobPrepareGuides(paths->jobPath);
+                    prepared = JobPrepare(paths->jobPath, guides, order);
                 } catch (const std::exception &) {
-                    Logf(L"guide conversion: exception; send stopped");
+                    Logf(L"job preparation: exception; send stopped");
                 }
                 if (!prepared) {
-                    SetStatus(hDlg, L"Could not prepare guides. Job was not sent.");
+                    SetStatus(hDlg, L"Could not prepare job. Job was not sent.");
                     g_jobBusy = 0;
                     return;
                 }
-            } else {
-                Logf(L"guide conversion: skipped (CutOutline disabled)");
             }
         }
     }

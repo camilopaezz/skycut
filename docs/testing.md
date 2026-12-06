@@ -14,9 +14,10 @@ ctest --test-dir build-vs2026 -C Release --output-on-failure
 
 | Test | Coverage |
 | --- | --- |
-| `job_send` | Preparation before forwarding, CutOutline changes, backups, registration parameters, repeated sends, unchanged inputs, write/replace failures |
+| `job_send` | Preparation before forwarding, CutOutline and CutOrder changes, backups, registration parameters, repeated sends, unchanged inputs, write/replace failures |
 | `ipc_send` | Pre-export handshake, ready notifications, duplicates, parameters, next send, legacy path |
 | `plt_guides` | Final-PLT and Corel conversion, manual geometry/grouping, marker insertion, artwork preservation, unsupported/ambiguous/already guided inputs |
+| `cut_order` | Zigzag rows bottom to top, rows across tall outlines, stroke reversal, closed-shape entry, nesting, pen groups, pen-3 marks kept whole, guide block kept first, preserved geometry, unsupported inputs |
 
 IPC tests use the real dispatcher with a simulated queue. Send tests use the
 real job handler, in-memory Win32 file operations, and a fake vendor receiver.
