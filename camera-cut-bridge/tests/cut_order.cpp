@@ -174,7 +174,7 @@ int main(int argc, char **argv) {
     Check(CorelOrderCuts(job, out) && out.substr(0, job.find("LT;\r\nSP1;")) ==
           job.substr(0, job.find("LT;\r\nSP1;")), "unguided export reordered");
     // Corel can export the frame after artwork; guide conversion then puts
-    // the guides there. They stay whole and in place, provenance intact.
+    // the guides there. They stay whole and in place.
     size_t frame = job.find("LT;\r\nSP1;"), firstArt = job.find("LT;\r\nSP5;");
     std::string late = job.substr(0, frame) + job.substr(firstArt, job.size() - 4 - firstArt) +
                        job.substr(frame, firstArt - frame) + "SP0;";

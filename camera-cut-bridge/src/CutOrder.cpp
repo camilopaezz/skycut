@@ -337,18 +337,28 @@ bool CorelOrderCuts(const std::string &input, std::string &output)
     }
     if (blocks.empty() || needPen || blocks.back().moves.empty()) return false;
 
-    // Bridge guides (provenance marker, direction mark, four corners) and
-    // pen-3 manual marks are fixed: they stay whole and in their export
-    // position, and no object is reordered across them. Guide conversion
-    // replaces the frame wherever Corel exported it, so search every block.
-    for (size_t i = 0; i < blocks.size(); ++i) {
-        const std::vector<Move> &m = blocks[i].moves;
-        bool marker = blocks[i].pen == 8 && m.size() >= 9;
-        for (size_t k = 0; marker && k < 8; ++k)
-            if (m[k].down || !Same(m[k].p, m[0].p)) marker = false;
-        if (!marker) continue;
-        for (size_t j = i; j < blocks.size() && j < i + 5 && blocks[j].pen == 8; ++j)
-            blocks[j].fixed = true;
+    // Bridge guides (direction mark, four corners) and pen-3 manual marks
+    // are fixed: they stay whole and in their export position, and no
+    // object is reordered across them. Guide conversion replaces the frame
+    // wherever Corel exported it, so search every block. The guides are
+    // recognized by their shape: a 120-unit pen-8 stroke followed by four
+    // pen-8 L marks with 400-unit axis-aligned arms.
+    const auto axis = [](Point a, Point b, long long length) {
+        return (a.x == b.x && std::llabs(a.y - b.y) == length) ||
+               (a.y == b.y && std::llabs(a.x - b.x) == length);
+    };
+    const auto stroke = [&](const Block &b, size_t points, long long length) {
+        const std::vector<Move> &m = b.moves;
+        if (b.pen != 8 || m.size() != points || m[0].down) return false;
+        for (size_t k = 1; k < m.size(); ++k)
+            if (!m[k].down || !axis(m[k - 1].p, m[k].p, length)) return false;
+        return true;
+    };
+    for (size_t i = 0; i + 5 <= blocks.size(); ++i) {
+        bool guides = stroke(blocks[i], 2, 120);
+        for (size_t j = i + 1; guides && j < i + 5; ++j) guides = stroke(blocks[j], 3, 400);
+        if (!guides) continue;
+        for (size_t j = i; j < i + 5; ++j) blocks[j].fixed = true;
         break;
     }
     for (Block &b : blocks)
