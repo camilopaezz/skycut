@@ -16,8 +16,9 @@ cuts in zigzag rows from bottom to top: left to right, then right to left.
 See [Cut order](../docs/send-workflow.md#cut-order).
 
 Offline replay of the receiver's normalization confirms the marks are removed
-and the artwork is unchanged. Registration recognition with the stripped
-marks still needs a physical test.
+and the artwork is unchanged. A real print-and-cut of the supplied sample,
+with CutOutline and CutOrder enabled, registered on the marks and cut only the
+artwork. Other sizes and orientations have not been cut physically.
 
 ## Quick start
 

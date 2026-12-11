@@ -74,8 +74,8 @@ as part of routine file verification.
    prints HWND/PID without sending a job; confirm the process's full path.
 2. Check the fresh job timestamp and conversion/forwarding log events. Preserve
    Temp evidence before another Send.
-3. Confirm the outer rectangle is absent and all four corners plus the
-   direction mark are present.
+3. In the intermediate `%TEMP%\skycutexport.job`, confirm the outer rectangle
+   is absent and all four corners plus the direction mark are present.
 4. Compare artwork motion with the original and guide geometry with the manual
    fixture, accounting for translation.
 5. Confirm the corner and direction marks are absent from the final PLT;

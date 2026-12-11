@@ -184,6 +184,27 @@ int main(int argc, char **argv) {
     Check(CorelOrderCuts(guided, out), "late frame job reordered");
     Check(out.find(block) != std::string::npos, "late guide block kept whole");
     Check(Segments(out) == Segments(guided), "late frame geometry preserved");
+    // Pen-8 artwork shaped like guides (a 120-unit stroke, then four 400-unit
+    // axis strokes) must not be mistaken for them and hide the real guides.
+    std::string decoy = Line(-900, -600, -900, -480, 8);
+    for (int x : {-800, -700, -600, -500})
+        decoy += Object("PU" + std::to_string(x) + " -900;PD" + std::to_string(x) + " -500;PD" +
+                        std::to_string(x) + " -100;", 8);
+    std::string decoyed = late;
+    decoyed.insert(decoyed.find("LT;\r\nSP5;"), decoy);
+    Check(PltConvertGuides(decoyed, guided), "decoy job guides converted");
+    Check(CorelOrderCuts(guided, out), "decoy job reordered");
+    Check(out.find(block) != std::string::npos, "guides kept whole after pen-8 decoy");
+    Check(Segments(out) == Segments(guided), "decoy job geometry preserved");
+    // A frame taller than wide uses the rotated guide layout.
+    std::string rotated = std::regex_replace(job, std::regex("P([UD])(-?[0-9]+) (-?[0-9]+);"), "P$1$3 $2;");
+    Check(PltConvertGuides(rotated, guided), "tall frame guides converted");
+    g0 = guided.find("SP8;");
+    size_t a0 = guided.find("LT;\r\nSP5;");
+    std::string tallBlock = guided.substr(guided.rfind("LT;", g0), a0 - guided.rfind("LT;", g0));
+    Check(CorelOrderCuts(guided, out), "tall frame job reordered");
+    Check(out.substr(0, a0) == guided.substr(0, a0), "tall frame guides kept first");
+    Check(out.find(tallBlock) != std::string::npos, "tall frame guides kept whole");
 
     if (failures) return 1;
     std::cout << "Cut order: zigzag rows, parallel lines, grid, nesting, pens, guides, "

@@ -32,6 +32,25 @@ bool Bounds(const Path &p, int &left, int &bottom, int &right, int &top) {
 }
 }
 
+std::vector<std::vector<GuidePoint> > CorelGuideStrokes(int left, int bottom, int right, int top)
+{
+    // Same 400-unit L marks and 120-unit direction mark as the client's
+    // final guias PLT. Retain source coordinates for the vendor engine.
+    // The fixture's long axis is X; use the equivalent rotated layout for Y.
+    const auto point=[&](int across,int along) {
+        return right-left>=top-bottom ? GuidePoint{left+along,top-across}
+                                      : GuidePoint{left+across,bottom+along};
+    };
+    int w=std::min(right-left,top-bottom), h=std::max(right-left,top-bottom);
+    return {
+        {point(0,640),point(0,520)},
+        {point(w,h-400),point(w,h),point(w-400,h)},
+        {point(0,h-400),point(0,h),point(400,h)},
+        {point(0,400),point(0,0),point(400,0)},
+        {point(w,400),point(w,0),point(w-400,0)},
+    };
+}
+
 bool CorelConvertGuides(const std::string &input, std::string &output)
 {
     output=input;
@@ -100,25 +119,12 @@ bool CorelConvertGuides(const std::string &input, std::string &output)
     const char *nl=input.find("\r\n")!=std::string::npos?"\r\n":"\n";
     std::ostringstream marks;
     marks<<"SP8;"<<nl;
-    const auto emit=[&](const char *op,int x,int y) {marks<<op<<x<<' '<<y<<';'<<nl;};
-    // Same 400-unit L marks and 120-unit direction mark as the client's
-    // final guias PLT. Retain source coordinates for the vendor engine.
-    // The fixture's long axis is X; use the equivalent rotated layout for Y.
-    const auto point=[&](const char *op,int across,int along) {
-        if(right-left>=top-bottom) emit(op,left+along,top-across);
-        else emit(op,left+across,bottom+along);
-    };
-    int w=std::min(right-left,top-bottom), h=std::max(right-left,top-bottom);
-    const auto corner=[&]() {marks<<"LT;"<<nl<<"SP8;"<<nl;};
-    point("PU",0,640);point("PD",0,520);
-    corner();
-    point("PU",w,h-400);point("PD",w,h);point("PD",w-400,h);
-    corner();
-    point("PU",0,h-400);point("PD",0,h);point("PD",400,h);
-    corner();
-    point("PU",0,400);point("PD",0,0);point("PD",400,0);
-    corner();
-    point("PU",w,400);point("PD",w,0);point("PD",w-400,0);
+    const auto strokes=CorelGuideStrokes(left,bottom,right,top);
+    for(size_t s=0;s<strokes.size();++s) {
+        if(s) marks<<"LT;"<<nl<<"SP8;"<<nl;
+        for(size_t k=0;k<strokes[s].size();++k)
+            marks<<(k?"PD":"PU")<<strokes[s][k].x<<' '<<strokes[s][k].y<<';'<<nl;
+    }
     // Preserve inherited pen state when subsequent content does not select
     // its own pen. Ordinary Corel objects already begin with LT; SPn;.
     static const std::regex nextPen("^\\s*(LT;\\s*)?SP[0-9]+;");

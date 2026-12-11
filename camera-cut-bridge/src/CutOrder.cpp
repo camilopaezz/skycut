@@ -1,4 +1,5 @@
 #include "CutOrder.h"
+#include "PltGuides.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -340,26 +341,32 @@ bool CorelOrderCuts(const std::string &input, std::string &output)
     // Bridge guides (direction mark, four corners) and pen-3 manual marks
     // are fixed: they stay whole and in their export position, and no
     // object is reordered across them. Guide conversion replaces the frame
-    // wherever Corel exported it, so search every block. The guides are
-    // recognized by their shape: a 120-unit pen-8 stroke followed by four
-    // pen-8 L marks with 400-unit axis-aligned arms.
-    const auto axis = [](Point a, Point b, long long length) {
-        return (a.x == b.x && std::llabs(a.y - b.y) == length) ||
-               (a.y == b.y && std::llabs(a.x - b.x) == length);
-    };
-    const auto stroke = [&](const Block &b, size_t points, long long length) {
-        const std::vector<Move> &m = b.moves;
-        if (b.pen != 8 || m.size() != points || m[0].down) return false;
-        for (size_t k = 1; k < m.size(); ++k)
-            if (!m[k].down || !axis(m[k - 1].p, m[k].p, length)) return false;
-        return true;
-    };
+    // wherever Corel exported it, so search every block. Five consecutive
+    // pen-8 blocks are guides only when they equal, point for point, the
+    // strokes guide conversion generates for the frame their corners span.
     for (size_t i = 0; i + 5 <= blocks.size(); ++i) {
-        bool guides = stroke(blocks[i], 2, 120);
-        for (size_t j = i + 1; guides && j < i + 5; ++j) guides = stroke(blocks[j], 3, 400);
+        long long left = 0, bottom = 0, right = 0, top = 0;
+        bool first = true, shaped = true;
+        for (size_t j = i; shaped && j < i + 5; ++j) {
+            shaped = blocks[j].pen == 8 && blocks[j].moves.size() == (j == i ? 2u : 3u);
+            for (size_t k = 0; shaped && j > i && k < 3; ++k) {
+                Point p = blocks[j].moves[k].p;
+                if (first) { left = right = p.x; bottom = top = p.y; first = false; }
+                left = std::min(left, p.x); right = std::max(right, p.x);
+                bottom = std::min(bottom, p.y); top = std::max(top, p.y);
+            }
+        }
+        if (!shaped || right - left <= 800 || top - bottom <= 800) continue;
+        const auto strokes = CorelGuideStrokes(int(left), int(bottom), int(right), int(top));
+        bool guides = true;
+        for (size_t s = 0; guides && s < strokes.size(); ++s)
+            for (size_t k = 0; guides && k < strokes[s].size(); ++k) {
+                const Move &m = blocks[i + s].moves[k];
+                guides = m.down == (k > 0) && m.p.x == strokes[s][k].x && m.p.y == strokes[s][k].y;
+            }
         if (!guides) continue;
         for (size_t j = i; j < i + 5; ++j) blocks[j].fixed = true;
-        break;
+        i += 4;
     }
     for (Block &b : blocks)
         if (b.pen == kMarkPen) b.fixed = true;
