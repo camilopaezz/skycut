@@ -89,7 +89,16 @@ was absent from the final test7 PLT.
 
 The live outputs retained `TB26,4800,40800 CT1` and an extra trailing `@`, unlike
 the manual reference. Matching geometry does not establish equivalent firmware
-handling. Physical cutting and registration recognition remain untested.
+handling.
+
+### Physical cut, December 2026
+
+Preserving the marks through Camera Cutter made the plotter cut them. The
+bridge no longer emits the provenance marker, so Camera Cutter's original
+normalization strips the marks from the cut path. A real print-and-cut of the
+supplied sample with CutOutline and CutOrder enabled registered on the marks
+and cut only the artwork. Other sizes, dialects and orientations have not been
+cut physically.
 
 ## Supported receiver versions
 
