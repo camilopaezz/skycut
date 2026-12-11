@@ -43,12 +43,8 @@ int main(int argc,char **argv) {
     // CutOutline's vendor parser filters SP3. Keep the direction mark on
     // the same surviving pen as the manual corner marks.
     aligned.replace(aligned.find("SP3;"),4,"SP8;");
-    std::string provenance;
-    for(int i=0;i<8;++i) provenance+="PU-20401 2399;\r\n";
-    size_t markerStart=out.find("PU");
-    if(out.substr(markerStart,provenance.size())!=provenance) return 1;
-    std::string tagged=out;
-    out.erase(markerStart,provenance.size());
+    // No provenance marker: the unmodified Mch path must strip the marks.
+    if(out.find("PU-20401 2399;\r\nPU-20401 2399;")!=std::string::npos) return 1;
     if(out!=aligned) {
         std::cerr<<"Generated Corel job differs from aligned manual export\n";
         return 1;
@@ -68,7 +64,7 @@ int main(int argc,char **argv) {
     }
     size_t firstMark=expected.find("U0,640"), firstCut=expected.find("U402,38399");
     if(normalized.str()!=expected.substr(firstMark,firstCut-firstMark)) return 1;
-    std::string guided=tagged;
+    std::string guided=out;
     if (PltConvertGuides(guided,out) || out!=guided) return 1;
     std::string escaped=job;
     escaped.insert(escaped.find("PU-20401"),"PR;\r\n");
