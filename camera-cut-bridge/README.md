@@ -15,6 +15,9 @@ With `CutOrder=1` under `[BRIDGE]` in `CameraCut.cfg`, the bridge also orders
 cuts in zigzag rows from bottom to top: left to right, then right to left.
 See [Cut order](../docs/send-workflow.md#cut-order).
 
+**Reduce nodes** in Cut settings simplifies Corel artwork before vendor
+processing. It defaults to off. See [Node reduction](../docs/send-workflow.md#node-reduction).
+
 Offline replay of the receiver's normalization confirms the marks are removed
 and the artwork is unchanged. A real print-and-cut of the supplied sample,
 with CutOutline and CutOrder enabled, registered on the marks and cut only the

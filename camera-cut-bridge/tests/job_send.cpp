@@ -19,7 +19,7 @@ static Cfg cfg={1,1,0};
 static int savedCutOutline=1, savedCutOrder=0;
 static Paths paths={L"job",L"temp"};
 static std::string expected;
-static void Check(bool b) {if(!b) std::abort();}
+#define Check(x) do { if (!(x)) { std::cerr << "Check failed at " << __LINE__ << ": " #x << std::endl; std::exit(1); } } while (0)
 void Logf(const wchar_t*,...) {}
 void SetStatus(HWND,const wchar_t*) {}
 Cfg *GetCfg() {return &cfg;}
@@ -64,6 +64,12 @@ int MultiByteToWideChar(UINT,DWORD,const char*,int,wchar_t*,int) {return 0;}
 bool CoreEnsureRunning() {return true;}
 bool MchEnsureRunning() {return true;}
 INT_PTR CoreForward(UINT msg,WPARAM w,LPARAM l) {
+    if (files[L"job"] != expected) {
+        size_t i = 0;
+        while (i < files[L"job"].size() && i < expected.size() && files[L"job"][i] == expected[i]) ++i;
+        std::cerr << "Send " << sent.size()+1 << " at " << i << " got " << files[L"job"].substr(i,60)
+                  << " expected " << expected.substr(i,60) << std::endl;
+    }
     Check(files[L"job"]==expected); // Assert conversion completed before forwarding.
     sent.push_back({msg,w,l});return 1;
 }
@@ -140,5 +146,24 @@ int main(int argc,char **argv) {
     expected=Read(dir+"/corteLaGuias.plt");files[L"job"]=original;
     JobOnGo(nullptr,WM_CC_PING,0,0);
     Check(sent.size()==11);
+    savedCutOrder = savedCutOutline = 0;
+    cfg.reduceNodes = 1;
+    cfg.nodeTolerance = 2;
+    std::string dense = "IN;LT;SP5;PU0 0;PD20 2;PD40 0;SP0;";
+    files[L"job"] = dense;
+    expected = "IN;LT;SP5;PU0 0;PD40 0;SP0;";
+    JobOnGo(nullptr, WM_CC_PING, 0, 0);
+    Check(sent.size() == 12 && files[L"job.before-guides"] == dense);
+    cfg.reduceNodes = 0;
+    expected = files[L"job"] = dense;
+    JobOnGo(nullptr, WM_CC_PING, 0, 0);
+    Check(sent.size() == 13);
+    savedCutOrder = savedCutOutline = cfg.reduceNodes = 1;
+    std::string combined = corel;
+    combined.insert(combined.find("PD17998 -2003;"), "PD17998 0;\r\n");
+    files[L"job"] = combined;
+    Check(CorelOrderCuts(guided, expected));
+    JobOnGo(nullptr, WM_CC_PING, 0, 0);
+    Check(sent.size() == 14 && files[L"job.before-guides"] == combined);
     std::cout<<"Send pipeline: CutOutline off/on, CutOrder alone and combined, conversion before forward, backup, registration parameters, repeat sends, existing guides, failed write/replace, missing and unsupported jobs passed.\n";
 }

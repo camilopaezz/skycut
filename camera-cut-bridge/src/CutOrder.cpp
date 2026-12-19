@@ -11,7 +11,7 @@ namespace {
 struct Point { long long x, y; };
 // One PU/PD command. lead is the whitespace before it; coords is the source
 // "x y" text, reused verbatim when the point moves to another command slot.
-struct Move { std::string lead, coords; bool down; Point p; };
+struct Move { std::string lead, coords; bool down; Point p; size_t begin, end; };
 struct Block {
     std::string head; // "LT;" and "SPn;" tokens exactly as exported
     size_t rawBegin = 0, rawEnd = 0; // the block's exported bytes, for fixed blocks
@@ -273,14 +273,11 @@ void Render(const Block &b, const Placement &p, std::string &s) {
         s += ';';
     }
 }
-}
 
-bool CorelOrderCuts(const std::string &input, std::string &output)
+bool ParseBlocks(const std::string &input, std::string &header, std::string &trailer,
+                 std::vector<Block> &blocks)
 {
-    output = input;
     if (input.size() > 64 * 1024 * 1024 || input.find('\0') != std::string::npos) return false;
-    std::string header, trailer;
-    std::vector<Block> blocks;
     bool initialized = false, needPen = false;
     size_t offset = 0;
     std::string body;
@@ -327,6 +324,8 @@ bool CorelOrderCuts(const std::string &input, std::string &output)
             needPen = false;
         } else if (ParseMove(body, move)) {
             if (blocks.back().moves.empty() && move.down) return false;
+            move.begin = start;
+            move.end = offset;
             move.lead.assign(input, start, lead);
             blocks.back().moves.push_back(std::move(move));
             blocks.back().rawEnd = offset;
@@ -370,6 +369,147 @@ bool CorelOrderCuts(const std::string &input, std::string &output)
     }
     for (Block &b : blocks)
         if (b.pen == kMarkPen) b.fixed = true;
+
+    return true;
+}
+
+// Split at sharp turns first. The remaining spans use an iterative
+// Douglas-Peucker pass with a monotonic projection check to keep backtracking.
+bool Corner(Point a, Point b, Point c)
+{
+    const long long dot = (b.x-a.x)*(c.x-b.x) + (b.y-a.y)*(c.y-b.y);
+    const double cos25 = 0.9063077870366499;
+    return dot <= cos25 * std::sqrt(double(Distance2(a,b)) * Distance2(b,c));
+}
+
+void ReduceStroke(const std::vector<Move> &moves, size_t first, size_t end,
+                  int tolerance, std::vector<bool> &keep)
+{
+    if (end - first < 3) return;
+    std::vector<size_t> ids;
+    for (size_t i = first; i < end; ++i)
+        if (ids.empty() || !Same(moves[ids.back()].p, moves[i].p)) ids.push_back(i);
+    if (ids.size() < 2) return; // A dot can be intentional.
+    ids.back() = end - 1;
+    const auto point = [&](size_t i) { return moves[ids[i]].p; };
+    const size_t last = ids.size() - 1;
+    const bool closed = Same(point(0), point(last));
+    std::vector<bool> anchor(ids.size(), false);
+    anchor[0] = anchor[last] = true;
+    for (size_t i = 1; i < last; ++i)
+        anchor[i] = Corner(point(i-1), point(i), point(i+1));
+    if (closed) {
+        // Preserve the extents even for tiny, smoothly sampled loops.
+        size_t left = 0, right = 0, top = 0, bottom = 0;
+        for (size_t i = 1; i < last; ++i) {
+            if (point(i).x < point(left).x) left = i;
+            if (point(i).x > point(right).x) right = i;
+            if (point(i).y > point(top).y) top = i;
+            if (point(i).y < point(bottom).y) bottom = i;
+        }
+        anchor[left] = anchor[right] = anchor[top] = anchor[bottom] = true;
+    }
+    std::vector<std::pair<size_t,size_t>> pending;
+    size_t start = 0;
+    for (size_t i = 1; i <= last; ++i) {
+        if (!anchor[i]) continue;
+        if (i > start + 1) pending.emplace_back(start, i);
+        start = i;
+    }
+    size_t budget = 64 * ids.size(); // Leave pathological strokes untouched.
+    while (!pending.empty()) {
+        size_t lo = pending.back().first, hi = pending.back().second;
+        pending.pop_back();
+        Point a = point(lo), b = point(hi);
+        long long dx = b.x-a.x, dy = b.y-a.y, len2 = Distance2(a,b);
+        long long previous = 0, maxCross = 0;
+        size_t split = 0;
+        bool monotonic = true;
+        for (size_t i = lo+1; i < hi; ++i) {
+            if (budget == 0) return;
+            --budget;
+            long long x = point(i).x-a.x, y = point(i).y-a.y;
+            long long projection = x*dx + y*dy;
+            if (!len2 || projection < previous || projection > len2) {
+                monotonic = false;
+                split = i;
+                break;
+            }
+            previous = projection;
+            long long cross = std::llabs(x*dy - y*dx);
+            if (cross > maxCross) { maxCross = cross; split = i; }
+        }
+        if (monotonic && maxCross <= tolerance * std::sqrt(double(len2))) continue;
+        anchor[split] = true;
+        if (split > lo+1) pending.emplace_back(lo, split);
+        if (hi > split+1) pending.emplace_back(split, hi);
+    }
+    if (closed) {
+        // Reject a collapsed loop or a change of winding. Use the seam as
+        // origin so large page coordinates do not dominate small contours.
+        if (std::count(anchor.begin(), anchor.end(), true) < 4) return;
+        const auto area = [&](Point a, Point b) {
+            Point origin = point(0);
+            return (a.x-origin.x)*(b.y-origin.y) - (a.y-origin.y)*(b.x-origin.x);
+        };
+        double before = 0, after = 0;
+        size_t prev = 0;
+        for (size_t i = 1; i <= last; ++i) {
+            before += area(point(i-1), point(i));
+            if (anchor[i]) {
+                after += area(point(prev), point(i));
+                prev = i;
+            }
+        }
+        if (tolerance && before * after <= 0) return;
+    }
+    for (size_t i = first+1; i < end-1; ++i) keep[i] = false;
+    for (size_t i = 1; i < last; ++i)
+        if (anchor[i]) keep[ids[i]] = true;
+}
+}
+
+bool CorelReduceNodes(const std::string &input, std::string &output, int tolerance, NodeStats &stats)
+{
+    stats = NodeStats();
+    output = input;
+    std::string header, trailer;
+    std::vector<Block> blocks;
+    if (tolerance < 0 || tolerance > 8 || !ParseBlocks(input, header, trailer, blocks))
+        return false;
+    // Copy untouched byte ranges, including settings, marks and pen changes.
+    size_t cursor = 0;
+    std::string result;
+    for (const auto &block : blocks) {
+        if (block.fixed) continue;
+        const auto &moves = block.moves;
+        std::vector<bool> keep(moves.size(), true);
+        for (size_t first = 0; first < moves.size();) {
+            size_t end = first+1;
+            while (end < moves.size() && moves[end].down) ++end;
+            stats.before += end-first-1;
+            ReduceStroke(moves, first, end, tolerance, keep);
+            first = end;
+        }
+        for (size_t i = 0; i < moves.size(); ++i) {
+            if (keep[i]) continue;
+            result.append(input, cursor, moves[i].begin-cursor);
+            cursor = moves[i].end;
+            ++stats.removed;
+        }
+    }
+    if (!stats.removed) return false;
+    result.append(input, cursor, std::string::npos);
+    output.swap(result);
+    return true;
+}
+
+bool CorelOrderCuts(const std::string &input, std::string &output)
+{
+    output = input;
+    std::string header, trailer;
+    std::vector<Block> blocks;
+    if (!ParseBlocks(input, header, trailer, blocks)) return false;
 
     // Corel exports a combined or grouped object as one block with several
     // pen-up subpaths. Cut each subpath as its own object on the same pen.

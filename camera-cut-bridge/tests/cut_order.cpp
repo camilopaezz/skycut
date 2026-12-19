@@ -206,6 +206,30 @@ int main(int argc, char **argv) {
     Check(out.substr(0, a0) == guided.substr(0, a0), "tall frame guides kept first");
     Check(out.find(tallBlock) != std::string::npos, "tall frame guides kept whole");
 
+    NodeStats stats;
+    const std::string line = "PU0 0;PD20 0;";
+    const std::string dense = "PU0 0;PD0 0;PD5 0;PD5 0;PD20 0;";
+    const std::string bend = "PU0 0;PD10 2;PD20 0;";
+    const std::string mark = Object(dense, 3);
+    const std::string sample = Job({mark, Object(dense + bend)});
+    Check(CorelReduceNodes(sample, out, 0, stats) && out == Job({mark, Object(line + bend)}) &&
+          stats.before == 6 && stats.removed == 3, "exact, duplicate, pen-up and mark preservation");
+    Check(CorelReduceNodes(sample, out, 1, stats) && out == Job({mark, Object(line + bend)}),
+          "below tolerance keeps bend");
+    Check(CorelReduceNodes(sample, out, 2, stats) && out == Job({mark, Object(line + line)}),
+          "at tolerance simplifies bend");
+    const std::string closed = Job({Object(dense + "PD20 20;PD0 20;PD0 0;")});
+    Check(CorelReduceNodes(closed, out, 8, stats) &&
+          out == Job({Object(line + "PD20 20;PD0 20;PD0 0;")}), "closed contour keeps corners and seam");
+    for (const auto &unchanged : std::vector<std::string>{
+            plt, sample + "PR;", Job({Object("PU0 0;PD10 3;PD20 0;")}),
+            Job({Object("PU0 0;PD10 0;PD3 0;")}), Job({Object("PU1 1;PD1 1;PD1 1;")}),
+            Job({Square(0, 0, 1)}), Job({Object("PU0 0;PD100 20;PD200 0;")})})
+        Check(!CorelReduceNodes(unchanged, out, 8, stats) && out == unchanged, "protected or unsupported");
+    std::string large = "PU0 0;";
+    for (int i=1; i<=50000; ++i) large += "PD" + std::to_string(i) + " 0;";
+    Check(CorelReduceNodes(Job({Object(large)}), out, 0, stats) &&
+          out == Job({Line(0,0,50000,0)}) && stats.removed == 49999, "large straight stroke");
     if (failures) return 1;
     std::cout << "Cut order: zigzag rows, parallel lines, grid, nesting, pens, guides, "
                  "tall outlines, manual marks, geometry, stability and unsupported inputs passed.\n";

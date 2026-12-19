@@ -62,6 +62,8 @@ typedef struct Cfg {
     double knifeOffset;
     int mchAutoStart;
     int useVendorCore;
+    int reduceNodes;
+    int nodeTolerance; /* maximum deviation in Corel plotter units */
     int cutOrderEn; /* [BRIDGE] CutOrder: zigzag rows, bottom to top */
 } Cfg;
 
@@ -71,8 +73,10 @@ void Logf(const wchar_t *fmt, ...);
 bool PathsInit(Paths *p);
 const Paths *GetPaths(void);
 
+bool ShowCutSettings(void);
 bool CfgLoad(Cfg *c);
-bool CfgSave(const Cfg *c);
+bool SaveCutSettings(const Cfg *before, const Cfg *after);
+HWND CutSettingsWindow(void);
 Cfg *GetCfg(void);
 
 void JobOnGo(HWND hDlg, UINT readyMessage, WPARAM wParam, LPARAM lParam);

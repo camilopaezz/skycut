@@ -19,11 +19,12 @@ using INT_PTR = intptr_t;
 #define FILE_ATTRIBUTE_DIRECTORY 16
 #define _snwprintf swprintf
 struct Paths { wchar_t jobPath[64]; wchar_t tempDir[64]; };
-struct Cfg { int useVendorCore; int cutOutlineEn; int cutOrderEn; };
+struct Cfg { int useVendorCore; int cutOutlineEn; int cutOrderEn; int reduceNodes; int nodeTolerance; };
 void SetDlgItemTextW(HWND,int,const wchar_t*);
 void Logf(const wchar_t*,...);
 void SetStatus(HWND,const wchar_t*);
 Cfg *GetCfg();
+bool ShowCutSettings(void);
 bool CfgLoad(Cfg*);
 INT_PTR CoreForward(UINT,WPARAM,LPARAM);
 bool PostMessage(HWND,UINT,WPARAM,LPARAM);

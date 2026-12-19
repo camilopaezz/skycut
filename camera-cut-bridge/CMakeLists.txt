@@ -35,6 +35,7 @@ include_directories(
 add_executable(CameraCut WIN32
   src/WinMain.cpp
   src/Dialog.cpp
+  src/Settings.cpp
   src/Log.cpp
   src/Paths.cpp
   src/Ipc.cpp
@@ -52,7 +53,7 @@ target_link_libraries(CameraCut PRIVATE
   advapi32
   comctl32
   shlwapi
-  ole32)
+  ole32 gdi32 uxtheme dwmapi)
 
 if(MSVC)
   target_compile_options(CameraCut PRIVATE /W3)
@@ -65,3 +66,12 @@ target_link_libraries(sendmsg PRIVATE user32)
 
 add_executable(fake_mch WIN32 tools/fake_mch.c)
 target_link_libraries(fake_mch PRIVATE user32)
+
+if(BUILD_TESTING)
+  add_executable(settings_test tests/settings.cpp src/Settings.cpp src/Cfg.cpp res/CameraCut.rc)
+  target_link_libraries(settings_test PRIVATE comctl32 user32 gdi32 uxtheme dwmapi)
+  if(MSVC)
+    target_link_options(settings_test PRIVATE /MANIFEST:NO)
+  endif()
+  add_test(NAME settings COMMAND settings_test)
+endif()

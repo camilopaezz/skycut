@@ -11,6 +11,8 @@ void SetDlgItemTextW(HWND,int,const wchar_t*) {}
 void Logf(const wchar_t*,...) {}
 void SetStatus(HWND,const wchar_t*) {}
 Cfg *GetCfg() {return &cfg;}
+static bool settingsAvailable = true;
+bool ShowCutSettings() {return settingsAvailable;}
 bool CfgLoad(Cfg*) {return true;}
 INT_PTR CoreForward(UINT m,WPARAM w,LPARAM l) {forwarded.push_back({m,w,l}); return 1;}
 bool PostMessage(HWND,UINT m,WPARAM w,LPARAM l) {posted.push_back({m,w,l}); return true;}
@@ -40,5 +42,11 @@ int main() {
     fileExists=false;
     HandleUserMessage(nullptr,WM_CC_PATH,4,0);
     Check(jobs.size()==1);
+    size_t n = forwarded.size();
+    HandleUserMessage(nullptr, WM_CC_CFG, 0, 0);
+    Check(forwarded.size() == n);
+    settingsAvailable = false;
+    HandleUserMessage(nullptr, WM_CC_CFG, 0, 0);
+    Check(forwarded.size() == n+1 && forwarded.back().msg == WM_CC_CFG);
     std::cout<<"IPC: pre-export handshake, ready notification, parameters, duplicates, next send, legacy path passed.\n";
 }

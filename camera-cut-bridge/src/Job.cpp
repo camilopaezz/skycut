@@ -109,7 +109,7 @@ static void JobLogIfExistsA(const char *pathA)
 }
 
 // Prepare the exact file the vendor consumes. Never scan or rewrite unrelated PLTs.
-static bool JobPrepare(const wchar_t *path, bool guides, bool order)
+static bool JobPrepare(const wchar_t *path, bool guides, bool order, int tolerance)
 {
     HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -149,6 +149,17 @@ static bool JobPrepare(const wchar_t *path, bool guides, bool order)
         } else {
             Logf(L"cut order: unchanged (already ordered or unsupported PLT)");
         }
+    }
+    // Order first so simplification cannot change nesting or entry selection.
+    if (tolerance >= 0) {
+        NodeStats stats;
+        if (CorelReduceNodes(output, step, tolerance, stats))
+            output.swap(step);
+        if (stats.before)
+            Logf(L"node reduction: %zu -> %zu artwork moves, tolerance=%d",
+                 stats.before, stats.before - stats.removed, tolerance);
+        else
+            Logf(L"node reduction: skipped (unsupported format or no artwork)");
     }
     if (output == input)
         return true;
@@ -193,8 +204,7 @@ void JobOnGo(HWND hDlg, UINT readyMessage, WPARAM wParam, LPARAM lParam)
 
     Logf(L"go");
 
-    // Setup can change between sends. Use the current saved CutOutline and
-    // CutOrder values.
+    // Reload all saved preparation options for each export.
     Cfg *cfg = GetCfg();
     CfgLoad(cfg);
     paths = GetPaths();
@@ -210,10 +220,11 @@ void JobOnGo(HWND hDlg, UINT readyMessage, WPARAM wParam, LPARAM lParam)
                 Logf(L"guide conversion: skipped (CutOutline disabled)");
             if (!order)
                 Logf(L"cut order: skipped (CutOrder disabled)");
-            if (guides || order) {
+            int tolerance = cfg && cfg->reduceNodes ? cfg->nodeTolerance : -1;
+            if (guides || order || tolerance >= 0) {
                 bool prepared = false;
                 try {
-                    prepared = JobPrepare(paths->jobPath, guides, order);
+                    prepared = JobPrepare(paths->jobPath, guides, order, tolerance);
                 } catch (const std::exception &) {
                     Logf(L"job preparation: exception; send stopped");
                 }
