@@ -33,7 +33,7 @@ the Corel entry point; an empty running window does not prove receipt of a job.
 | --- | --- | --- |
 | `WM_USER+104` | `0x468` | Pre-export handshake; mark export pending and forward handshake |
 | `WM_USER+100` | `0x464` | Export complete; prepare the closed file, then forward original registration x/y |
-| `WM_USER+103` | `0x467` | Reload bridge configuration and forward vendor settings message |
+| `WM_USER+103` | `0x467` | Open or focus the bridge settings window. Fall back to vendor setup if loading or opening fails |
 | `WM_USER+10` | `0x40A` | Legacy path notification; prepare an existing job before forwarding |
 
 VBA embedded in `SKYCut.gms` issues `+104`, exports
@@ -42,12 +42,33 @@ VBA embedded in `SKYCut.gms` issues `+104`, exports
 internal job-ready notification after `+100` and ignores duplicate final
 notifications without another handshake. It does not debounce away a new Send.
 
+## Cut settings
+
+Corel's Settings command opens a single modeless window before export. It
+does not load a job. Apply writes only changed settings to the shared
+`CameraCut.cfg` in place to preserve its hard link. Cancel, Esc and closing
+the window discard edits. Send uses saved settings even when the dialog
+is open.
+
+The bridge reads `[BRIDGE] CutOrder` and `[SETUP] CutOutlineEn` on each
+Send. The vendor handles blade offset, closing and dashes. Distances
+accept a comma or point and up to two decimal places in millimetres.
+Disabled fields keep their saved values. Hover over a checkbox, distance field
+(including disabled fields), or action button for a description.
+
+**Cut outline** is the vendor's `CutOutlineEn`. **Language** is `[LANGUAGE] Lan`
+(`English` or `Chinese`), also read by Camera Cutter.
+
+The vendor engine reads `CameraCut.cfg` only at startup. When Apply changes a
+`[SETUP]` or `[LANGUAGE]` value, the bridge closes the engine and starts it
+again. It never kills the engine. If the engine does not close, the bridge
+retries on the next Send and does not send a job while old settings are loaded.
+
 ## When conversion applies
 
 The bridge reloads saved `CutOutlineEn` before each Send. Conversion runs only
-when enabled. When disabled, the fresh job is forwarded unchanged without
-creating a conversion backup. Other cutting settings remain the vendor's
-responsibility.
+when enabled. Cut order is independent. When both options are
+disabled the job goes straight to the vendor without a backup.
 
 The native Corel converter accepts the observed absolute, semicolon-delimited
 `PU`/`PD` dialect, pen selections, and settings commands. It requires one closed,

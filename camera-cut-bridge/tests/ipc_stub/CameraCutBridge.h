@@ -24,6 +24,7 @@ void SetDlgItemTextW(HWND,int,const wchar_t*);
 void Logf(const wchar_t*,...);
 void SetStatus(HWND,const wchar_t*);
 Cfg *GetCfg();
+bool ShowCutSettings(void);
 bool CfgLoad(Cfg*);
 INT_PTR CoreForward(UINT,WPARAM,LPARAM);
 bool PostMessage(HWND,UINT,WPARAM,LPARAM);

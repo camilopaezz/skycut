@@ -22,6 +22,7 @@ static void CfgDefaults(Cfg *c)
     c->mchAutoStart = 0;
     c->useVendorCore = 1;
     c->cutOrderEn = 0;
+    c->chinese = 0;
 }
 
 static int WideToAnsiPath(const wchar_t *wide, char *ansi, int cap)
@@ -41,24 +42,6 @@ static double IniGetDoubleA(const char *section, const char *key, const char *de
 
     GetPrivateProfileStringA(section, key, def, buf, (DWORD)sizeof(buf), ini);
     return atof(buf);
-}
-
-static void IniWriteDoubleA(const char *section, const char *key, double v, const char *ini)
-{
-    char buf[64];
-
-    _snprintf(buf, sizeof(buf), "%.2f", v);
-    buf[sizeof(buf) - 1] = '\0';
-    WritePrivateProfileStringA(section, key, buf, ini);
-}
-
-static void IniWriteIntA(const char *section, const char *key, int v, const char *ini)
-{
-    char buf[32];
-
-    _snprintf(buf, sizeof(buf), "%d", v);
-    buf[sizeof(buf) - 1] = '\0';
-    WritePrivateProfileStringA(section, key, buf, ini);
 }
 
 Cfg *GetCfg(void)
@@ -114,6 +97,9 @@ bool CfgLoad(Cfg *c)
     c->knifeOffset = IniGetDoubleA("SETUP", "KnifeOffset", "0", iniA);
     c->mchAutoStart = (int)GetPrivateProfileIntA("BRIDGE", "MchAutoStart", 0, iniA);
     c->useVendorCore = (int)GetPrivateProfileIntA("BRIDGE", "UseVendorCore", 1, iniA);
+    char language[32];
+    GetPrivateProfileStringA("LANGUAGE", "Lan", "", language, sizeof(language), iniA);
+    c->chinese = _stricmp(language, "Chinese") == 0;
     c->cutOrderEn = (int)GetPrivateProfileIntA("BRIDGE", "CutOrder", 0, iniA);
 
     g_cfg = *c;
@@ -124,37 +110,46 @@ bool CfgLoad(Cfg *c)
     return true;
 }
 
-bool CfgSave(const Cfg *c)
+// Write in place: the engine reads a hard link to this same file.
+// Only touch controls edited since the dialog opened.
+bool SaveCutSettings(const Cfg *before, const Cfg *after)
 {
-    const Paths *paths;
-    char iniA[MAX_PATH];
-
-    if (!c)
-        c = GetCfg();
-
-    paths = GetPaths();
-    if (!paths || paths->cfgPath[0] == L'\0') {
-        Logf(L"CfgSave: no cfg path");
-        return false;
+    const wchar_t *file = GetPaths()->cfgPath;
+    struct Field {
+        const wchar_t *section, *key;
+        double from, to;
+        enum { INTEGER, DECIMAL, LANGUAGE } kind;
+        wchar_t previous[64];
+    };
+    Field fields[] = {
+        {L"SETUP", L"CutOutlineEn", double(before->cutOutlineEn), double(after->cutOutlineEn)},
+        {L"BRIDGE", L"CutOrder", double(before->cutOrderEn), double(after->cutOrderEn)},
+        {L"SETUP", L"OffsetEn", double(before->offsetEn), double(after->offsetEn)},
+        {L"SETUP", L"CloseEn", double(before->closeEn), double(after->closeEn)},
+        {L"SETUP", L"DashedEn", double(before->dashedEn), double(after->dashedEn)},
+        {L"SETUP", L"Offset", before->offsetMm, after->offsetMm, Field::DECIMAL},
+        {L"SETUP", L"Close", before->closeMm, after->closeMm, Field::DECIMAL},
+        {L"SETUP", L"LineLen", before->lineLen, after->lineLen, Field::DECIMAL},
+        {L"SETUP", L"LineSpace", before->lineSpace, after->lineSpace, Field::DECIMAL},
+        {L"LANGUAGE", L"Lan", double(before->chinese), double(after->chinese), Field::LANGUAGE}
+    };
+    for (Field &f : fields) {
+        if (f.from == f.to) continue;
+        wchar_t value[64];
+        if (f.kind == Field::LANGUAGE)
+            wcscpy(value, f.to ? L"Chinese" : L"English");
+        else
+            swprintf(value, 64, f.kind == Field::DECIMAL ? L"%.2f" : L"%.0f", f.to);
+        GetPrivateProfileStringW(f.section, f.key, L"", f.previous, 64, file);
+        if (!WritePrivateProfileStringW(f.section, f.key, value, file)) {
+            Logf(L"Settings write failed for %s: %lu", f.key, GetLastError());
+            for (Field *p = fields; p != &f; ++p) {
+                if (p->from != p->to && !WritePrivateProfileStringW(p->section, p->key,
+                        *p->previous ? p->previous : NULL, file))
+                    Logf(L"Settings rollback failed for %s", p->key);
+            }
+            return false;
+        }
     }
-    if (!WideToAnsiPath(paths->cfgPath, iniA, (int)sizeof(iniA))) {
-        Logf(L"CfgSave: path convert failed");
-        return false;
-    }
-
-    IniWriteDoubleA("SETUP", "Close", c->closeMm, iniA);
-    IniWriteDoubleA("SETUP", "Offset", c->offsetMm, iniA);
-    IniWriteIntA("SETUP", "CutOutlineEn", c->cutOutlineEn, iniA);
-    IniWriteIntA("SETUP", "CloseEn", c->closeEn, iniA);
-    IniWriteIntA("SETUP", "OffsetEn", c->offsetEn, iniA);
-    IniWriteIntA("SETUP", "DashedEn", c->dashedEn, iniA);
-    IniWriteDoubleA("SETUP", "LineLen", c->lineLen, iniA);
-    IniWriteDoubleA("SETUP", "LineSpace", c->lineSpace, iniA);
-    IniWriteDoubleA("SETUP", "KnifeOffset", c->knifeOffset, iniA);
-    IniWriteIntA("BRIDGE", "MchAutoStart", c->mchAutoStart, iniA);
-    IniWriteIntA("BRIDGE", "UseVendorCore", c->useVendorCore, iniA);
-    IniWriteIntA("BRIDGE", "CutOrder", c->cutOrderEn, iniA);
-
-    Logf(L"cfg saved %s", paths->cfgPath);
-    return true;
+    return CfgLoad(GetCfg());
 }
