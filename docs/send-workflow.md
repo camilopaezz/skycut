@@ -53,8 +53,19 @@ is open.
 The bridge reads `[BRIDGE] CutOrder` and `[SETUP] CutOutlineEn` on each
 Send. The vendor handles blade offset, closing and dashes. Distances
 accept a comma or point and up to two decimal places in millimetres.
-Disabled fields keep their saved values. Hover over a checkbox, distance field
+Disabled fields keep their saved values. Hover over a setting, distance field
 (including disabled fields), or action button for a description.
+
+CorelDRAW is the active program when it requests this window, and it starts a
+closed bridge minimized. The bridge therefore brings the window to the front
+itself instead of relying on `SetForegroundWindow` alone.
+
+Cut outline is the setting people open this window for, so it is the first,
+largest card and has the focus: Space toggles it and Enter applies. The dash
+lengths appear only while dashed cut is on. `SettingsPaint.cpp` draws the window
+and follows the Windows light, dark, accent and high contrast settings. Each
+switch is a standard checkbox with custom drawing, so keyboard and
+accessibility behavior stay native.
 
 **Cut outline** is the vendor's `CutOutlineEn`. **Language** is `[LANGUAGE] Lan`
 (`English` or `Chinese`), also read by Camera Cutter.

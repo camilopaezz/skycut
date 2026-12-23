@@ -21,7 +21,48 @@ static BOOL CALLBACK FindTips(HWND window, LPARAM result)
     return TRUE;
 }
 
-int main()
+// Number of pixels in a drawn control that differ from its top center background.
+static int Ink(HWND control)
+{
+    RECT r;
+    GetClientRect(control, &r);
+    HDC screen = GetDC(NULL), dc = CreateCompatibleDC(screen);
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, r.right, r.bottom);
+    HGDIOBJ old = SelectObject(dc, bitmap);
+    SendMessageW(control, WM_PRINTCLIENT, (WPARAM)dc, PRF_CLIENT);
+    int ink = 0;
+    COLORREF back = GetPixel(dc, r.right / 2, 3);
+    for (int y = 3; y < r.bottom - 3; ++y)
+        for (int x = 3; x < r.right - 3; ++x)
+            ink += GetPixel(dc, x, y) != back;
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    ReleaseDC(NULL, screen);
+    return ink;
+}
+
+// CorelDRAW starts a closed bridge minimized. Windows applies that request to the
+// first window the process shows, which can be this one. Run this test again that way.
+static bool OpensNormallyWhenStartedMinimized()
+{
+    wchar_t exe[MAX_PATH], command[MAX_PATH + 32];
+    GetModuleFileNameW(NULL, exe, MAX_PATH);
+    swprintf(command, MAX_PATH + 32, L"\"%ls\" --minimized", exe);
+    STARTUPINFOW si = {};
+    PROCESS_INFORMATION pi = {};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_SHOWMINIMIZED;
+    if (!CreateProcessW(exe, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return false;
+    DWORD code = 1;
+    if (WaitForSingleObject(pi.hProcess, 20000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return code == 0;
+}
+
+int main(int argc, char **)
 {
     INITCOMMONCONTROLSEX controls = {sizeof(controls), ICC_WIN95_CLASSES};
     CHECK(InitCommonControlsEx(&controls));
@@ -31,6 +72,14 @@ int main()
     CHECK(WritePrivateProfileStringW(L"MARK", L"MSize", L"10", paths.cfgPath));
     CHECK(ShowCutSettings());
     HWND dlg = CutSettingsWindow();
+    CHECK(IsWindowVisible(dlg) && !IsIconic(dlg));
+    if (argc > 1) {
+        DestroyWindow(dlg);
+        CHECK(DeleteFileW(paths.cfgPath));
+        return 0;
+    }
+    CHECK(SendMessageW(dlg, WM_GETICON, ICON_SMALL, 0) && SendMessageW(dlg, WM_GETICON, ICON_BIG, 0));
+    CHECK(OpensNormallyWhenStartedMinimized());
     CHECK(dlg && !IsWindowEnabled(GetDlgItem(dlg, IDC_GAP_MM)));
     HWND popup = NULL;
     EnumThreadWindows(GetCurrentThreadId(), FindTips, (LPARAM)&popup);
@@ -47,12 +96,18 @@ int main()
         CHECK(SendMessageW(popup, TTM_GETTOOLINFOW, 0, (LPARAM)&tool));
         CHECK(text[0]);
         if (id >= IDC_OFFSET_MM && id <= IDC_GAP_MM) {
-            tool.uId = id;
-            tool.uFlags = 0;
+            // A disabled edit passes the mouse to its frame, which shows the same help.
+            tool.uId = (UINT_PTR)GetDlgItem(dlg, id - IDC_OFFSET_MM + IDC_OFFSET_FRAME);
+            text[0] = 0;
             CHECK(SendMessageW(popup, TTM_GETTOOLINFOW, 0, (LPARAM)&tool));
-            CHECK(!IsRectEmpty(&tool.rect));
+            CHECK(text[0]);
         }
     }
+    // Cut outline is the main setting: it comes first and has the focus.
+    CHECK(GetFocus() == GetDlgItem(dlg, IDC_OUTLINE));
+    CHECK(GetNextDlgTabItem(dlg, NULL, FALSE) == GetDlgItem(dlg, IDC_OUTLINE));
+    for (int id : {IDC_OUTLINE, IDC_ORDER, IDC_OFFSET_ON, IDC_CLOSE_ON, IDC_DASH_ON, IDOK, IDCANCEL})
+        CHECK(Ink(GetDlgItem(dlg, id)) > 50);
     wchar_t outline[64];
     GetDlgItemTextW(dlg, IDC_OUTLINE, outline, 64);
     CHECK(!wcscmp(outline, L"Cut out&line"));
@@ -65,8 +120,16 @@ int main()
     CHECK(GetPrivateProfileIntW(L"BRIDGE", L"CutOrder", 9, paths.cfgPath) == 9);
     CHECK(ShowCutSettings());
     dlg = CutSettingsWindow();
+    // The dash lengths appear, and the window grows, only while dashed cut is on.
+    RECT compact, expanded, last;
+    GetWindowRect(dlg, &compact);
+    CHECK(!IsWindowVisible(GetDlgItem(dlg, IDC_GAP_MM)));
     SendDlgItemMessageW(dlg, IDC_DASH_ON, BM_CLICK, 0, 0);
-    CHECK(IsWindowEnabled(GetDlgItem(dlg, IDC_GAP_MM)));
+    CHECK(IsWindowEnabled(GetDlgItem(dlg, IDC_GAP_MM)) && IsWindowVisible(GetDlgItem(dlg, IDC_GAP_MM)));
+    GetWindowRect(dlg, &expanded);
+    GetWindowRect(GetDlgItem(dlg, IDOK), &last);
+    CHECK(expanded.bottom - expanded.top > compact.bottom - compact.top);
+    CHECK(last.bottom < expanded.bottom && last.right < expanded.right);
     SendDlgItemMessageW(dlg, IDC_ORDER, BM_CLICK, 0, 0);
     SendDlgItemMessageW(dlg, IDC_OUTLINE, BM_CLICK, 0, 0);
     SetDlgItemTextW(dlg, IDC_OFFSET_MM, L"0,52");
