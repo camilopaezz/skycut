@@ -81,6 +81,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nCmdS
         MchEnsureRunning();
 
     while (GetMessage(&msg, NULL, 0, 0) > 0) {
+        HWND settings = CutSettingsWindow();
+        if (settings && IsDialogMessage(settings, &msg))
+            continue;
         if (!IsDialogMessage(hDlg, &msg)) {
             TranslateMessage(&msg);
             DispatchMessage(&msg);

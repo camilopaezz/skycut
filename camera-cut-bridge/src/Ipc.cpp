@@ -41,6 +41,9 @@ INT_PTR HandleUserMessage(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
         return 1;
 
     case WM_CC_CFG:
+        if (ShowCutSettings())
+            return 1;
+        Logf(L"Settings unavailable, falling back to vendor setup");
         CfgLoad(GetCfg());
         Logf(L"WM_CC_CFG lParam=%lld", (long long)lParam);
         SetStatus(hDlg, L"Setcfg");

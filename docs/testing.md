@@ -15,7 +15,8 @@ ctest --test-dir build-vs2026 -C Release --output-on-failure
 | Test | Coverage |
 | --- | --- |
 | `job_send` | Preparation before forwarding, CutOutline and CutOrder changes, backups, registration parameters, repeated sends, unchanged inputs, write/replace failures |
-| `ipc_send` | Pre-export handshake, ready notifications, duplicates, parameters, next send, legacy path |
+| `settings` | Windows dialog with a temporary configuration, repeated open, Cancel, validation, read-only failure, Apply, engine reload, language and unrelated key preservation |
+| `ipc_send` | Settings routing and fallback, pre-export handshake, ready notifications, duplicates, parameters, next send, legacy path |
 | `plt_guides` | Final-PLT and Corel conversion, manual geometry/grouping, no marker, artwork preservation, unsupported/ambiguous/already guided inputs |
 | `cut_order` | Zigzag rows bottom to top, rows across tall outlines, stroke reversal, closed-shape entry, nesting, pen groups, pen-3 marks kept whole, guide block kept first, preserved geometry, unsupported inputs |
 

@@ -244,7 +244,7 @@ void JobOnGo(HWND hDlg, UINT readyMessage, WPARAM wParam, LPARAM lParam)
         if (cfg && cfg->useVendorCore) {
             /* The vendor may consume the file only after preparation completes. */
             if (!CoreEnsureRunning())
-                SetStatus(hDlg, L"engine\\CameraCut.exe missing — reinstall");
+                SetStatus(hDlg, L"Cutting engine unavailable. Job was not sent.");
             else {
                 CoreForward(readyMessage, wParam, lParam);
             }

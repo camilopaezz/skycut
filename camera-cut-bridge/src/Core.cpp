@@ -143,6 +143,34 @@ HWND CoreFindWindow(void)
     return NULL;
 }
 
+static bool g_settingsStale; // The running engine predates the saved settings.
+
+// Ask the engine to exit. Never kill it: it may still be processing a job.
+static bool CoreStop(void)
+{
+    DWORD pid = CoreFindPid();
+    if (!pid)
+        return true;
+    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    if (!process) {
+        Logf(L"core stop: OpenProcess failed gle=%lu", GetLastError());
+        return false;
+    }
+    HWND hwnd = CoreFindWindow();
+    bool stopped = hwnd && PostMessageW(hwnd, WM_CLOSE, 0, 0) &&
+                   WaitForSingleObject(process, 3000) == WAIT_OBJECT_0;
+    CloseHandle(process);
+    Logf(stopped ? L"core stopped pid=%lu" : L"core did not stop pid=%lu", pid);
+    return stopped;
+}
+
+void CoreReloadSettings(void)
+{
+    g_settingsStale = true;
+    if (GetCfg()->useVendorCore)
+        CoreEnsureRunning();
+}
+
 bool CoreEnsureRunning(void)
 {
     const Paths *paths;
@@ -153,6 +181,13 @@ bool CoreEnsureRunning(void)
     HWND hwnd;
     HWND bridge;
     BOOL renamed = FALSE;
+
+    // Never hand a job to an engine still using the previous settings.
+    if (g_settingsStale) {
+        if (!CoreStop())
+            return false;
+        g_settingsStale = false;
+    }
 
     hwnd = CoreFindWindow();
     if (hwnd)

@@ -62,6 +62,7 @@ typedef struct Cfg {
     double knifeOffset;
     int mchAutoStart;
     int useVendorCore;
+    int chinese; /* [LANGUAGE] Lan: the vendor accepts English or Chinese */
     int cutOrderEn; /* [BRIDGE] CutOrder: zigzag rows, bottom to top */
 } Cfg;
 
@@ -71,8 +72,10 @@ void Logf(const wchar_t *fmt, ...);
 bool PathsInit(Paths *p);
 const Paths *GetPaths(void);
 
+bool ShowCutSettings(void);
 bool CfgLoad(Cfg *c);
-bool CfgSave(const Cfg *c);
+bool SaveCutSettings(const Cfg *before, const Cfg *after);
+HWND CutSettingsWindow(void);
 Cfg *GetCfg(void);
 
 void JobOnGo(HWND hDlg, UINT readyMessage, WPARAM wParam, LPARAM lParam);
@@ -83,6 +86,8 @@ bool MchEnsureRunning(void);
 /* Vendor engine\CameraCut.exe (basename CameraCut.exe) — owns real PLT/cut logic. */
 bool CoreIsRunning(void);
 bool CoreEnsureRunning(void);
+/* The engine reads its settings only at startup; restart it after changing them. */
+void CoreReloadSettings(void);
 HWND CoreFindWindow(void);
 void CoreMaintainRouting(void);
 LRESULT CoreForward(UINT msg, WPARAM wParam, LPARAM lParam);
