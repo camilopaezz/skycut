@@ -67,6 +67,9 @@ and follows the Windows light, dark, accent and high contrast settings. Each
 switch is a standard checkbox with custom drawing, so keyboard and
 accessibility behavior stay native.
 
+An "Extra" badge marks options this bridge adds to the original CameraCut
+(`Row::extra` in `Settings.cpp`). Currently that is only cut order.
+
 **Cut outline** is the vendor's `CutOutlineEn`. **Language** is `[LANGUAGE] Lan`
 (`English` or `Chinese`), also read by Camera Cutter.
 

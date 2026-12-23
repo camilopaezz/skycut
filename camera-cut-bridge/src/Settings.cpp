@@ -26,13 +26,14 @@ static const Distance distances[] = {
 };
 
 // Each option is one checkbox control drawn as a settings row with a switch.
-struct Row { int id; const wchar_t *icon, *detail; };
+// Extras are features of this bridge that the original CameraCut does not have.
+struct Row { int id; const wchar_t *icon, *detail; bool extra; };
 static const Row rows[] = {
-    {IDC_OUTLINE, L"\uE8C6", NULL}, // The detail depends on the state.
-    {IDC_OFFSET_ON, L"\uE7AD", L"Distance from tip to pivot"},
-    {IDC_CLOSE_ON, L"\uE71B", L"Overlap at the start point"},
-    {IDC_ORDER, L"\uE8CB", L"Inner shapes first, then alternating rows"},
-    {IDC_DASH_ON, L"\uE76F", L"Alternate cuts with uncut gaps"}
+    {IDC_OUTLINE, L"\uE8C6", NULL, false}, // The detail depends on the state.
+    {IDC_OFFSET_ON, L"\uE7AD", L"Distance from tip to pivot", false},
+    {IDC_CLOSE_ON, L"\uE71B", L"Overlap at the start point", false},
+    {IDC_ORDER, L"\uE8CB", L"Inner shapes first, then alternating rows", true},
+    {IDC_DASH_ON, L"\uE76F", L"Alternate cuts with uncut gaps", false}
 };
 
 // Layout in 96-dpi pixels.
@@ -182,6 +183,18 @@ static void PaintRow(const NMCUSTOMDRAW *draw, const Row &row)
     RECT detail = {icon.right, middle + Px(hero ? 3 : 1), r.right, middle + Px(hero ? 21 : 18)};
     DrawLabel(dc, title, name, hero ? fonts.hero : fonts.body, palette.text,
               ui & UISF_HIDEACCEL ? DT_HIDEPREFIX : 0);
+    if (row.extra) {
+        RECT text = {}, badge = title;
+        HGDIOBJ old = SelectObject(dc, fonts.body);
+        DrawTextW(dc, name, -1, &text, DT_CALCRECT | DT_SINGLELINE);
+        SelectObject(dc, old);
+        badge.left += text.right + Px(8);
+        badge.right = badge.left + Px(42);
+        badge.top += Px(2);
+        badge.bottom = badge.top + Px(17);
+        DrawRounded(dc, badge, Px(8), back, palette.accent);
+        DrawLabel(dc, badge, L"Extra", fonts.badge, palette.accent, DT_CENTER);
+    }
     DrawLabel(dc, detail, !hero ? row.detail :
               on ? L"Cuts around the print using camera marks" :
                    L"Plain cut, without camera marks",
@@ -262,7 +275,7 @@ static void AddHelp(HWND dlg)
 {
     static const struct { int id; const wchar_t *text; } tips[] = {
         {IDC_OUTLINE, L"Cut around printed artwork using camera registration. On supported CorelDRAW exports, the outer rectangular frame becomes alignment marks. Turn this off for a plain cut."},
-        {IDC_ORDER, L"Cut inner shapes before their outlines. Alternate direction across rows to reduce travel between cuts."},
+        {IDC_ORDER, L"Cut inner shapes before their outlines. Alternate direction across rows to reduce travel between cuts. Extra: added by Skycut, not part of the original CameraCut."},
         {IDC_OFFSET_ON, L"Compensate for the distance between the blade tip and its pivot so the blade can follow corners."},
         {IDC_OFFSET_MM, L"Enter the offset specified for your blade in millimeters. Too little can round corners. Too much can leave small hooks."},
         {IDC_CLOSE_ON, L"Extend the end of a closed cut past its starting point to help prevent an uncut gap."},

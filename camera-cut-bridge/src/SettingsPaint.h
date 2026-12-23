@@ -11,7 +11,7 @@ struct Palette {
 };
 extern Palette palette;
 
-struct Fonts { HFONT body, detail, title, hero, icon; };
+struct Fonts { HFONT body, detail, title, hero, icon, badge; };
 extern Fonts fonts;
 
 void PaintInit(void);         /* GDI+ and fonts; safe to call again */

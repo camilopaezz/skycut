@@ -48,6 +48,7 @@ void PaintInit(void)
     ReleaseDC(NULL, dc);
     fonts.body = MakeFont(13, FW_NORMAL, L"Segoe UI");
     fonts.detail = MakeFont(12, FW_NORMAL, L"Segoe UI");
+    fonts.badge = MakeFont(11, FW_SEMIBOLD, L"Segoe UI");
     fonts.title = MakeFont(13, FW_SEMIBOLD, L"Segoe UI");
     fonts.hero = MakeFont(18, FW_SEMIBOLD, L"Segoe UI");
     fonts.icon = MakeFont(18, FW_NORMAL, fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets");
@@ -55,7 +56,7 @@ void PaintInit(void)
 
 void PaintDone(void)
 {
-    for (HFONT font : {fonts.body, fonts.detail, fonts.title, fonts.hero, fonts.icon})
+    for (HFONT font : {fonts.body, fonts.detail, fonts.title, fonts.hero, fonts.icon, fonts.badge})
         DeleteObject(font);
     fonts = Fonts();
 }

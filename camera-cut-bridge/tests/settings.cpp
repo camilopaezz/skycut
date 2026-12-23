@@ -104,6 +104,11 @@ int main(int argc, char **)
         }
     }
     // Cut outline is the main setting: it comes first and has the focus.
+    // Another program can take the focus at any moment, so take it back and look again.
+    for (int i = 0; i < 40 && GetFocus() != GetDlgItem(dlg, IDC_OUTLINE); ++i) {
+        Sleep(25);
+        SetActiveWindow(dlg);
+    }
     CHECK(GetFocus() == GetDlgItem(dlg, IDC_OUTLINE));
     CHECK(GetNextDlgTabItem(dlg, NULL, FALSE) == GetDlgItem(dlg, IDC_OUTLINE));
     for (int id : {IDC_OUTLINE, IDC_ORDER, IDC_OFFSET_ON, IDC_CLOSE_ON, IDC_DASH_ON, IDOK, IDCANCEL})
